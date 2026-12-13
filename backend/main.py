@@ -7,16 +7,13 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
+
 from auth import router, users
-from sqlalchemy import URL, create_engine, event
+from database import DEFAULT_DATABASE, sqlite_engine
 
 
-def create_app(path: Path = Path(__file__).with_name("tickets.sqlite3")) -> FastAPI:
-    engine = create_engine(URL.create("sqlite", database=str(path)))
-
-    @event.listens_for(engine, "connect")
-    def enable_foreign_keys(connection, _):
-        connection.execute("PRAGMA foreign_keys=ON")
+def create_app(path: Path = DEFAULT_DATABASE) -> FastAPI:
+    engine = sqlite_engine(path)
 
     @asynccontextmanager
     async def lifespan(app):

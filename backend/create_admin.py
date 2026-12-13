@@ -7,13 +7,13 @@ from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
 from auth import Credentials, create_user, users
-from main import create_app
+from database import DEFAULT_DATABASE, sqlite_engine
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Create a local administrator")
     parser.add_argument("email")
-    parser.add_argument("--database", type=Path, default=Path(__file__).with_name("tickets.sqlite3"))
+    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
     args = parser.parse_args(argv)
     password = getpass("Password: ")
     if password != getpass("Confirm password: "):
@@ -25,7 +25,7 @@ def main(argv=None) -> int:
         print("Use a valid email and a password of 12-256 characters.", file=sys.stderr)
         return 1
 
-    engine = create_app(args.database).state.engine
+    engine = sqlite_engine(args.database)
     try:
         users.metadata.create_all(engine)
         create_user(engine, credentials, admin=True)
