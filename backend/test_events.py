@@ -160,3 +160,24 @@ def test_list_upcoming(viewer):
     assert result.status_code == 200
     assert [item["code"] for item in result.json()] == ["FULL", "LATE", "FREE"]
     assert result.json()[0]["available_seats"] == 0
+
+
+SEARCH = URL + "/search"
+
+
+def test_search_access(viewer):
+    assert viewer.get(SEARCH, headers={"Authorization": ""}).status_code == 401
+    assert viewer.get(SEARCH).json() == viewer.get(URL).json()
+
+
+@pytest.mark.parametrize("query,expected", [
+    ({"name": "AZz"}, ["LATE"]),
+    ({"venue": "ALL"}, ["FULL", "FREE"]),
+    ({"category": "CONCERT"}, ["FULL", "FREE"]),
+    ({"name": "%"}, []),
+    ({"name": "Live", "venue": "Park"}, []),
+])
+def test_text_search(viewer, query, expected):
+    result = viewer.get(SEARCH, params=query)
+    assert result.status_code == 200
+    assert [item["code"] for item in result.json()] == expected
