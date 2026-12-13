@@ -9,3 +9,5 @@ node_modules/
 dist/
 coverage/
 prompts/*.jsonl
+.coverage*
+.ruff_cache/
