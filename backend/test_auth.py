@@ -99,3 +99,21 @@ def test_access_control(client):
         response = client.get("/private", headers=bearer(invalid))
         assert response.status_code == 401
         assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_admin_command(tmp_path, monkeypatch, capsys):
+    import create_admin
+
+    path = tmp_path / "admin.sqlite3"
+    monkeypatch.setattr(create_admin, "getpass", lambda prompt: ACCOUNT["password"])
+    args = [ACCOUNT["email"], "--database", str(path)]
+    assert create_admin.main(args) == 0
+    assert create_admin.main(args) != 0
+    output = capsys.readouterr()
+    assert ACCOUNT["password"] not in output.out + output.err
+    with TestClient(create_app(path)) as session:
+        add_test_routes(session.app)
+        token = session.post(LOGIN, json=ACCOUNT).json()["access_token"]
+        result = session.get("/admin", headers=bearer(token))
+        assert result.status_code == 200
+        assert result.json() == {"id": 1, "email": "alice@example.com", "is_admin": True}
