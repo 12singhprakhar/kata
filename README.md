@@ -122,3 +122,11 @@ node verify.mjs
 [Desktop login](screenshots/login-1440.png) · [Phone login](screenshots/login-390.png) · [Desktop dashboard](screenshots/events-1440.png) · [Phone dashboard](screenshots/events-390.png)
 
 ![Encore event search with synthetic events](screenshots/events-1440.png)
+
+### Booking and cancellation
+
+Select a whole ticket quantity on an event and review the displayed total before pressing **Book**. Availability and prices can change. The confirmation shows the server's actual total, and My Bookings keeps the original purchase price. If a network interruption makes the result unclear, check My Bookings before submitting again.
+
+Open **My Bookings** to review confirmed and cancelled tickets. Select **Cancel** and accept the browser confirmation to return the entire booking before the start. The history refreshes immediately. Return to Events to see refreshed availability.
+
+[Desktop history](screenshots/history-1440.png) · [Phone history](screenshots/history-390.png)
