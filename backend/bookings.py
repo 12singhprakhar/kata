@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -82,3 +82,36 @@ def my_bookings(request: Request, user: User = Depends(current_user)):
             }
             for row in rows
         ]
+
+
+@router.post("/bookings/{id}/cancel")
+def cancel(request: Request, id: int = Path(ge=1, lt=2**63), user: User = Depends(current_user)):
+    with request.app.state.engine.begin() as db:
+        db.exec_driver_sql("BEGIN IMMEDIATE")
+        now = utc_sort_key(request.app.state.clock())
+        booking = db.execute(text("""
+            UPDATE bookings SET status = 'cancelled'
+            WHERE id = :id AND user_id = :owner AND status = 'confirmed'
+              AND EXISTS (
+                  SELECT 1 FROM events WHERE events.id = bookings.event_id
+                    AND rtrim(starts_at, 'Z') > :now
+              )
+            RETURNING *
+        """), {"id": id, "owner": user.id, "now": now}).mappings().one_or_none()
+        if booking is None:
+            existing = db.execute(text("""
+                SELECT user_id, status FROM bookings WHERE id = :id
+            """), {"id": id}).first()
+            if existing is None:
+                raise HTTPException(404, "Booking not found")
+            if existing.user_id != user.id:
+                raise HTTPException(403, "Only the booking owner may cancel")
+            if existing.status == "cancelled":
+                raise HTTPException(409, "Booking already cancelled")
+            raise HTTPException(409, "Event has already started")
+
+        db.execute(text("""
+            UPDATE events SET available_seats = available_seats + :tickets
+            WHERE id = :event RETURNING id
+        """), {"tickets": booking.tickets, "event": booking.event_id}).scalar_one()
+        return booking
