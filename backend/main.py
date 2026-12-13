@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from auth import router
 from bookings import router as bookings
-from events import browse, router as admin_events
+from events import browse, management, router as admin_events
 from database import DEFAULT_DATABASE, migrate, sqlite_engine
 
 
@@ -33,6 +33,7 @@ def create_app(path: Path = DEFAULT_DATABASE) -> FastAPI:
     app.state.jwt_key = key
     app.include_router(router)
     app.include_router(admin_events)
+    app.include_router(management)
     app.include_router(browse)
     app.include_router(bookings)
     app.state.clock = lambda: datetime.now(UTC)

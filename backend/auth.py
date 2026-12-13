@@ -109,3 +109,8 @@ def require_admin(user: User = Depends(current_user)) -> User:
     if not user.is_admin:
         raise HTTPException(403, "Administrator access required")
     return user
+
+
+@router.get("/me")
+def profile(user: User = Depends(current_user)) -> User:
+    return user

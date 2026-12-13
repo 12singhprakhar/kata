@@ -168,3 +168,14 @@ def upcoming(request: Request, filters: SearchFilters):
               AND (:date_to IS NULL OR rtrim(starts_at, 'Z') <= :date_to)
             ORDER BY rtrim(starts_at, 'Z'), id
         """), {"now": now, **filters.model_dump()}).mappings().all()
+
+
+management = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
+
+
+@management.get("/events", response_model=list[Event])
+def managed_events(request: Request):
+    with request.app.state.engine.connect() as db:
+        return db.execute(text("""
+            SELECT * FROM events ORDER BY rtrim(starts_at, 'Z') DESC, id DESC
+        """)).mappings().all()
