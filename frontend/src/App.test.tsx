@@ -411,3 +411,102 @@ it("shows the admin inventory only after the profile check", async () => {
   expect(api.mock.calls[1][0]).toBe("/api/admin/events");
   expect(screen.getByText("New event")).toBeTruthy();
 });
+function manage() {
+  signedIn();
+  location.hash = "admin";
+  const api = mock(true).mockResolvedValueOnce(reply([concert]));
+  render(<App />);
+  return api;
+}
+function changeField(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+it("keeps create input on duplicate, then refreshes inventory", async () => {
+  const api = manage()
+    .mockResolvedValueOnce(reply({ detail: "Event code already exists" }, 409))
+    .mockResolvedValueOnce(reply(concert, 201))
+    .mockResolvedValueOnce(reply([{ ...concert, name: "Late Show" }]));
+  await screen.findByText("Wave Night");
+  fireEvent.click(screen.getByText("New event"));
+  for (const [label, value] of Object.entries({
+    "Event code": "WAVE",
+    "Event name": "Late Show",
+    Venue: "Arena",
+    Category: "Music",
+    "Start (UTC)": "2035-06-01T19:00",
+    "Ticket price (INR)": "19.25",
+    "Available seats": "50",
+  }))
+    changeField(label, value);
+  fireEvent.click(screen.getByText("Create event"));
+  await screen.findByText("Event code already exists");
+  expect(screen.getByDisplayValue("Late Show")).toBeTruthy();
+  changeField("Event code", "NEW");
+  fireEvent.click(screen.getByText("Create event"));
+  await screen.findByText("Late Show");
+  expect(api.mock.calls[2][0]).toBe("/api/events");
+  expect(JSON.parse(api.mock.calls[2][1].body)).toEqual({
+    code: "NEW",
+    name: "Late Show",
+    venue: "Arena",
+    category: "Music",
+    starts_at: "2035-06-01T19:00:00.000Z",
+    price_minor: 1925,
+    available_seats: 50,
+  });
+});
+it("edits details without writing seat counts and retains changes on duplicate", async () => {
+  const api = manage()
+    .mockResolvedValueOnce(reply({ detail: "Event code already exists" }, 409))
+    .mockResolvedValueOnce(reply(concert))
+    .mockResolvedValueOnce(reply([{ ...concert, name: "Updated" }]));
+  fireEvent.click(await screen.findByText("Edit"));
+  expect(screen.queryByLabelText("Available seats")).toBeNull();
+  changeField("Event name", "Updated");
+  fireEvent.click(screen.getByText("Save changes"));
+  await screen.findByText("Event code already exists");
+  expect(screen.getByDisplayValue("Updated")).toBeTruthy();
+  changeField("Event code", "NEW");
+  fireEvent.click(screen.getByText("Save changes"));
+  await screen.findByText("Updated");
+  expect(api.mock.calls[2][1].method).toBe("PUT");
+  expect(JSON.parse(api.mock.calls[2][1].body)).not.toHaveProperty(
+    "available_seats",
+  );
+});
+it("retains a rejected seat increment and reloads new stock", async () => {
+  const api = manage()
+    .mockResolvedValueOnce(
+      reply(
+        { detail: [{ loc: ["body", "seats"], msg: "Invalid increment" }] },
+        422,
+      ),
+    )
+    .mockResolvedValueOnce(reply(concert))
+    .mockResolvedValueOnce(reply([{ ...concert, available_seats: 54 }]));
+  fireEvent.click(await screen.findByText("Add seats"));
+  changeField("Seats to add", "50");
+  fireEvent.click(screen.getByText("Confirm addition"));
+  await screen.findByText(/Invalid increment/);
+  expect(screen.getByDisplayValue("50")).toBeTruthy();
+  fireEvent.click(screen.getByText("Confirm addition"));
+  await screen.findByText("54 available");
+  expect(api.mock.calls[2][0]).toBe("/api/events/1/add-seats");
+  expect(api.mock.calls[2][1].body).toBe('{"seats":50}');
+});
+it("confirms deletion, handles history conflicts and reloads after 204", async () => {
+  const api = manage()
+    .mockResolvedValueOnce(reply({ detail: "Has booking history" }, 409))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(reply([]));
+  fireEvent.click(await screen.findByText("Delete"));
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(await screen.findByText("Delete"));
+  fireEvent.click(screen.getByText("Confirm deletion"));
+  await screen.findByText("Has booking history");
+  fireEvent.click(screen.getByText("Confirm deletion"));
+  await screen.findByText("No events yet");
+  expect(api.mock.calls[2][1].method).toBe("DELETE");
+  expect(api.mock.calls[2][0]).toBe("/api/events/1");
+});
