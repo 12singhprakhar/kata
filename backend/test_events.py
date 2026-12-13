@@ -181,3 +181,22 @@ def test_text_search(viewer, query, expected):
     result = viewer.get(SEARCH, params=query)
     assert result.status_code == 200
     assert [item["code"] for item in result.json()] == expected
+
+
+@pytest.mark.parametrize("query,expected", [
+    ({"price_min": 1250}, ["FULL", "LATE"]),
+    ({"price_max": 1250}, ["FULL", "FREE"]),
+    ({"price_min": 0, "price_max": 0}, ["FREE"]),
+    ({"price_min": 2501}, []),
+])
+def test_price_search(viewer, query, expected):
+    result = viewer.get(SEARCH, params=query)
+    assert result.status_code == 200
+    assert [item["code"] for item in result.json()] == expected
+
+
+@pytest.mark.parametrize("query", [
+    {"price_min": 2, "price_max": 1}, {"price_min": -1}, {"price_max": "1.5"},
+])
+def test_invalid_price_search(viewer, query):
+    assert viewer.get(SEARCH, params=query).status_code == 422
