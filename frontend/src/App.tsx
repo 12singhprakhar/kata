@@ -123,10 +123,13 @@ function Auth({
   );
 }
 export default function App() {
-  const [token, setToken] = useState(
-    () => sessionStorage.getItem("token") || "",
+  const [token, setToken] = useState(() => {
+    const stored = sessionStorage.getItem("token") || "";
+    return expiry(stored) > Date.now() ? stored : "";
+  });
+  const [notice, setNotice] = useState(() =>
+    !token && sessionStorage.getItem("token") ? expired : "",
   );
-  const [notice, setNotice] = useState("");
   const logout = useCallback((message = "") => {
     sessionStorage.removeItem("token");
     setToken("");
@@ -135,19 +138,17 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!token) {
+      sessionStorage.removeItem("token");
       if (location.hash !== "#register") location.hash = "login";
       return;
     }
     const remaining = expiry(token) - Date.now();
-    if (remaining <= 0) {
-      logout(expired);
-      return;
-    }
+
     location.hash = "events";
     const timer = setTimeout(() => logout(expired), remaining);
     return () => clearTimeout(timer);
   }, [token, logout]);
-  if (!token || expiry(token) <= Date.now())
+  if (!token)
     return (
       <Auth
         key={notice}
