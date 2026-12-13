@@ -63,7 +63,7 @@ Use ISO 8601 with an offset or Z. Times are stored and returned in UTC. Prices a
 
 ### Seat-edit policy
 
-PUT /api/events/{id} replaces all event details (200). Send every field above except available_seats. Including inventory or an ID in the body returns 422. The update never writes the seat count, so older forms cannot undo bookings. After creation, inventory changes are reserved for booking, cancellation and seat addition. Cancellation is planned for a later step.
+PUT /api/events/{id} replaces all event details (200). Send every field above except available_seats. Including inventory or an ID in the body returns 422. The update never writes the seat count, so older forms cannot undo bookings. After creation, inventory changes are reserved for booking, cancellation and seat addition.
 
 Administrators can send POST /api/events/{id}/add-seats with JSON `{"seats":50}`. The server adds 50 to the current count in one atomic update and returns the updated event (200). An upcoming sold-out event becomes bookable again. Each successful request adds seats again, so avoid automatically retrying it. Only a positive JSON integer is accepted. Invalid input or a resulting count above 9223372036854775807 returns 422 and leaves inventory unchanged. An unknown event returns 404.
 
@@ -93,3 +93,11 @@ GET /api/events/search?name=live&venue=hall&category=concert&date_from=2030-01-0
 Send POST /api/events/{id}/book with a bearer token and JSON body `{"tickets":2}`. Only positive JSON integers are accepted. Extra fields, including client prices and totals, return 422. A successful request returns 201 with the booking ID, user_id, event_id, tickets, price_minor, total_minor, booked_at (UTC) and confirmed status. A later event price change leaves these recorded amounts unchanged.
 
 The server checks the start time after acquiring the SQLite write lock. The conditional inventory decrement and confirmed booking insert commit together. Missing authentication returns 401, an unknown event returns 404, and insufficient seats or an event at or past its start returns 409. A total outside the signed SQLite integer range returns 422. A failed insert rolls back inventory and returns 500.
+
+## Personal booking history and cancellation
+
+Both routes require a bearer token (401 if missing or invalid).
+
+GET /api/bookings/me returns the caller's confirmed and cancelled bookings, newest first. Each entry contains the original ticket quantity, price_minor, total_minor, booked_at UTC timestamp and status. The nested event contains current details, including its current price and availability. An account with no bookings receives an empty array.
+
+POST /api/bookings/{id}/cancel takes the booking ID and no request body. Only the owner may cancel, strictly before the event starts. A successful request returns the cancelled booking (200) and restores the original ticket quantity once. The booking remains visible in history. Another account, including an administrator, receives 403. Unknown bookings return 404. Already cancelled bookings and started events return 409. If seat restoration fails, both changes roll back and the API returns 500.
