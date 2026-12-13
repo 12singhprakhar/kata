@@ -80,3 +80,25 @@ def test_create(admin):
 def test_invalid_event(admin, invalid):
     assert admin.post(URL, json=EVENT | invalid).status_code == 422
     assert not rows(admin)
+
+
+def test_edit(admin):
+    admin.post(URL, json=EVENT)
+    admin.post(URL, json=dict(EVENT, code="OTHER", price_minor=0, available_seats=0))
+    before = rows(admin)
+    path = URL + "/1"
+    check_permissions(admin, "PUT", path, DETAILS)
+    conflict = admin.put(path, json=dict(DETAILS, code="OTHER", name="Changed"))
+    assert conflict.status_code == 409
+    assert "code" in conflict.json()["detail"]
+    assert admin.put(path, json=dict(DETAILS, price_minor=-1)).status_code == 422
+    assert admin.put(URL + "/999", json=DETAILS).status_code == 404
+    assert rows(admin) == before
+    with admin.app.state.engine.begin() as db:
+        db.exec_driver_sql("UPDATE events SET available_seats=3 WHERE id=1")
+    assert admin.put(path, json=EVENT).status_code == 422
+    response = admin.put(path, json=dict(DETAILS, name="Updated"))
+    assert response.status_code == 200
+    assert response.json() == dict(before[0], name="Updated", available_seats=3)
+    assert rows(admin) == [response.json(), before[1]]
+    assert admin.put(path, json=dict(DETAILS, code="NEW")).json()["code"] == "NEW"
