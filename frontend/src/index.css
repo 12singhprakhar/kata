@@ -490,3 +490,56 @@ nav [aria-current] {
     grid-column: 1/-1;
   }
 }
+
+.manage-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  grid-column: 1/-1;
+}
+.manage-actions button {
+  padding: 0 14px;
+  border-radius: 10px;
+}
+.manage-actions button:not(.cancel) {
+  background: #efeafd;
+}
+.managed .info {
+  grid-column: 1/-1;
+}
+.editor {
+  max-width: 760px;
+}
+.editor form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.editor form > p,
+.editor label:only-of-type {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+.editor .actions {
+  flex-wrap: wrap;
+}
+.editor input {
+  width: 100%;
+}
+.editor .muted {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .editor form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .manage-actions button {
+    flex: 1;
+    padding: 0 6px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  nav button {
+    padding: 0 6px;
+    font-size: 14px;
+    flex: auto;
+  }
+}
