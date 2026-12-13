@@ -409,3 +409,12 @@ def test_concurrent_booking_and_addition(buyer):
     assert booking.status_code == 201
     assert len(connections) == 2
     assert inventory(buyer) == (53, [booking.json()])
+
+
+def test_seat_increment_overflow_preserves_inventory(buyer):
+    maximum = 2**63 - 1
+    assert add_seats(buyer, {"seats": maximum - 5}).status_code == 200
+    result = add_seats(buyer, {"seats": 1})
+    assert result.status_code == 422
+    assert "seat" in result.json()["detail"].lower()
+    assert inventory(buyer) == (maximum, [])
