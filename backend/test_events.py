@@ -507,3 +507,18 @@ def test_concurrent_cancellation(booked):
     assert sorted(r.status_code for r in responses) == [200, 409]
     assert len(connections) == 2
     assert inventory(booked) == (5, [dict(original, status="cancelled")])
+
+
+def test_rollback_failed_restoration(booked):
+    with booked.app.state.engine.begin() as db:
+        db.exec_driver_sql("""
+            CREATE TRIGGER reject_restoration AFTER UPDATE OF available_seats ON events
+            WHEN (SELECT status FROM bookings WHERE id=1) = 'cancelled'
+            BEGIN SELECT RAISE(ABORT, 'forced restoration failure'); END
+        """)
+    before = snapshot(booked)
+    with TestClient(booked.app, raise_server_exceptions=False) as session:
+        response = session.post(CANCEL, headers={"Authorization": token(booked, 2)})
+    assert snapshot(booked) == before
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Booking could not be cancelled"}
