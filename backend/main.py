@@ -1,3 +1,5 @@
+import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -22,6 +24,10 @@ def create_app(path: Path = Path(__file__).with_name("tickets.sqlite3")) -> Fast
             engine.dispose()
 
     app = FastAPI(title="Event Ticket Booking", lifespan=lifespan)
+    key = os.getenv("JWT_SECRET") or secrets.token_urlsafe(48)
+    if len(key.encode()) < 32:
+        raise ValueError("JWT_SECRET requires at least 32 bytes")
+    app.state.jwt_key = key
     app.include_router(router)
     app.state.engine = engine
 

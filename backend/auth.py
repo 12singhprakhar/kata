@@ -1,3 +1,7 @@
+from time import time
+
+import jwt
+from argon2.exceptions import VerifyMismatchError
 from argon2 import PasswordHasher
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
@@ -15,15 +19,19 @@ users = Table(
 )
 
 
-class Credentials(BaseModel):
+class Login(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: EmailStr
-    password: SecretStr = Field(min_length=12, max_length=256)
+    password: SecretStr = Field(max_length=256)
 
     @field_validator("email")
     @classmethod
     def normalize(cls, value: str) -> str:
         return value.casefold()
+
+
+class Credentials(Login):
+    password: SecretStr = Field(min_length=12, max_length=256)
 
 
 class User(BaseModel):
@@ -47,3 +55,24 @@ def register(credentials: Credentials, request: Request) -> User:
         return create_user(request.app.state.engine, credentials)
     except IntegrityError:
         raise HTTPException(409, "Email already registered") from None
+
+
+# Keep unknown-account and incorrect-password verification costs comparable.
+_dummy_hash = hasher.hash("unused")
+
+
+@router.post("/login")
+def login(credentials: Login, request: Request):
+    with request.app.state.engine.connect() as db:
+        row = db.execute(users.select().where(users.c.email == credentials.email)).first()
+    try:
+        hasher.verify(row.password_hash if row else _dummy_hash,
+                      credentials.password.get_secret_value())
+    except VerifyMismatchError:
+        row = None
+    if row is None:
+        raise HTTPException(401, "Invalid email or password")
+
+    claims = {"sub": str(row.id), "exp": int(time()) + 1800}
+    token = jwt.encode(claims, request.app.state.jwt_key, algorithm="HS256")
+    return {"access_token": token, "token_type": "bearer"}
