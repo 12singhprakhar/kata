@@ -138,3 +138,7 @@ Sign in with the account created by the local administrator command. Choose **Ad
 Use **New event** to set the initial seats, UTC start time and price in INR. The list displays times in your local timezone. **Edit** changes details while preserving inventory. **Add seats** increases the available count by a positive integer. **Delete** opens a confirmation form. Events with booking history cannot be removed. A failed request leaves the form open with the entered values and an inline error. A successful change reloads the list.
 
 [Desktop admin](screenshots/admin-1440.png) · [Phone admin](screenshots/admin-390.png) · [Desktop editor](screenshots/edit-1440.png) · [Phone editor](screenshots/edit-390.png)
+
+## Verification
+
+See the [test report](TEST_REPORT.md) for the clean setup, coverage, limitations, synthetic screenshots and the Alice and Bob walkthrough. From frontend/ run `node demo.mjs` for the isolated restart scenario and `node verify.mjs` for desktop and mobile interaction checks.
