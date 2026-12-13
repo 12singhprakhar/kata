@@ -1,7 +1,7 @@
 from datetime import UTC
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -87,12 +87,31 @@ def delete_event(request: Request, id: EventId):
     write_event(request, "DELETE FROM events WHERE id=:id RETURNING id", {"id": id})
 
 
+class SearchFilters(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: Label | None = None
+    venue: Label | None = None
+    category: Label | None = None
+
+
+@browse.get("/search", response_model=list[Event])
+def search_events(request: Request, filters: Annotated[SearchFilters, Query()]):
+    return upcoming(request, filters)
+
+
 @browse.get("", response_model=list[Event])
 def list_events(request: Request):
+    return upcoming(request, SearchFilters())
+
+
+def upcoming(request: Request, filters: SearchFilters):
     now = request.app.state.clock().astimezone(UTC).replace(tzinfo=None).isoformat()
     # Remove Z so a whole second sorts before its fractional timestamps.
     with request.app.state.engine.connect() as db:
         return db.execute(text("""
             SELECT * FROM events WHERE rtrim(starts_at, 'Z') > :now
+              AND (:name IS NULL OR instr(lower(name), lower(:name)) > 0)
+              AND (:venue IS NULL OR instr(lower(venue), lower(:venue)) > 0)
+              AND (:category IS NULL OR category = :category COLLATE NOCASE)
             ORDER BY rtrim(starts_at, 'Z'), id
-        """), {"now": now}).mappings().all()
+        """), {"now": now, **filters.model_dump()}).mappings().all()
