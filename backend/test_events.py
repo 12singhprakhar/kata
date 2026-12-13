@@ -522,3 +522,18 @@ def test_rollback_failed_restoration(booked):
     assert snapshot(booked) == before
     assert response.status_code == 500
     assert response.json() == {"detail": "Booking could not be cancelled"}
+
+
+def test_admin_discovery_and_full_inventory(admin):
+    profile = "/api/auth/me"
+    listing = "/api/admin/events"
+    assert admin.get(profile, headers={"Authorization": ""}).status_code == 401
+    assert admin.get(profile).json() == {"id": 1, "email": "True@example.com", "is_admin": True}
+    check_permissions(admin, "GET", listing)
+    past = admin.post(URL, json=dict(EVENT, starts_at="2001-01-01T00:00:00Z")).json()
+    assert admin.get(listing).json() == [past]
+    with admin.app.state.engine.begin() as db:
+        db.execute(users.update().where(users.c.id == 1).values(is_admin=False))
+    assert admin.get(profile).json()["is_admin"] is False
+    assert admin.get(listing).status_code == 403
+    assert admin.post(URL, json=EVENT).status_code == 403
