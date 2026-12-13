@@ -366,3 +366,22 @@ it.each([409, 500])("handles cancellation error %s", async (status) => {
     expect(api).toHaveBeenCalledTimes(3);
   }
 });
+it("locks booking until refreshed inventory arrives", async () => {
+  signedIn();
+  let release!: (response: Response) => void;
+  const refresh = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  mock()
+    .mockResolvedValueOnce(reply([concert]))
+    .mockResolvedValueOnce(reply(booking, 201))
+    .mockReturnValueOnce(refresh);
+  render(<App />);
+  await screen.findByText(concert.name);
+  fireEvent.click(bookButton());
+  await screen.findByText(/Booking confirmed/);
+  expect(bookButton().disabled).toBe(true);
+  release(reply([{ ...concert, available_seats: 2 }]));
+  await screen.findByText("2 seats left");
+  expect(bookButton().disabled).toBe(false);
+});
