@@ -134,3 +134,29 @@ def test_require_explicit_timezone(admin):
     response = admin.post(URL, json=dict(EVENT, starts_at=1893456000))
     assert response.status_code == 422
     assert not rows(admin)
+
+
+@pytest.fixture
+def viewer(admin):
+    from datetime import datetime
+
+    admin.app.state.clock = lambda: datetime.fromisoformat("2030-01-01T04:30:00Z")
+    for changes in [
+        dict(code="LATE", starts_at="2030-01-02T04:30:00Z", name="Jazz Night",
+             venue="Park", category="festival", price_minor=2500),
+        dict(code="NOW"),
+        dict(code="PAST", starts_at="2029-12-31T23:59:59Z"),
+        dict(code="FULL", starts_at="2030-01-01T04:30:00.000001Z", available_seats=0),
+        dict(code="FREE", starts_at="2030-01-02T04:30:00.100000Z", price_minor=0),
+    ]:
+        assert admin.post(URL, json=EVENT | changes).status_code == 201
+    admin.headers["Authorization"] = token(admin, 2)
+    return admin
+
+
+def test_list_upcoming(viewer):
+    assert viewer.get(URL, headers={"Authorization": ""}).status_code == 401
+    result = viewer.get(URL)
+    assert result.status_code == 200
+    assert [item["code"] for item in result.json()] == ["FULL", "LATE", "FREE"]
+    assert result.json()[0]["available_seats"] == 0
