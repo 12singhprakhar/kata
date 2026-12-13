@@ -56,6 +56,8 @@ def write_event(request, statement, values):
                 raise HTTPException(404, "Event not found")
             return row
     except IntegrityError as error:
+        if "CHECK constraint failed" in str(error.orig) and "available_seats" in str(error.orig):
+            raise HTTPException(422, "Seat count exceeds the supported limit") from None
         if "events.code" in str(error.orig):
             raise HTTPException(409, "Event code already exists") from None
         if "FOREIGN KEY constraint failed" in str(error.orig):
