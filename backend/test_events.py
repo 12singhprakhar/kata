@@ -224,3 +224,102 @@ def test_date_and_combined_search(viewer, query, expected):
 ])
 def test_invalid_date_search(viewer, query):
     assert viewer.get(SEARCH, params=query).status_code == 422
+
+
+BOOK = URL + "/1/book"
+
+
+@pytest.fixture
+def buyer(admin):
+    from datetime import datetime
+
+    admin.app.state.clock = lambda: datetime.fromisoformat("2030-01-01T04:29:59Z")
+    assert admin.post(URL, json=EVENT).status_code == 201
+    admin.headers["Authorization"] = token(admin, 2)
+    return admin
+
+
+def inventory(client):
+    with client.app.state.engine.connect() as db:
+        seats = db.exec_driver_sql("SELECT available_seats FROM events").scalar_one()
+        bookings = db.exec_driver_sql("SELECT * FROM bookings").mappings().all()
+        return seats, bookings
+
+
+def test_booking_requires_authentication(buyer):
+    response = buyer.post(BOOK, json={"tickets": 1}, headers={"Authorization": ""})
+    assert response.status_code == 401
+    assert inventory(buyer) == (5, [])
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"tickets": None}, {"tickets": 0}, {"tickets": -1}, {"tickets": 1.2},
+    {"tickets": 2.0}, {"tickets": "2"}, {"tickets": True},
+    {"tickets": 1, "total_minor": 1}, {"tickets": 1, "price_minor": 1},
+])
+def test_invalid_booking(buyer, body):
+    response = buyer.post(BOOK, json=body)
+    assert response.status_code == 422
+    assert response.json()["detail"]
+    assert inventory(buyer) == (5, [])
+
+
+def test_exact_sellout_and_price_snapshot(buyer):
+    response = buyer.post(BOOK, json={"tickets": 5})
+    assert response.status_code == 201
+    expected = dict(id=1, user_id=2, event_id=1, tickets=5, price_minor=1250,
+                    total_minor=6250, booked_at="2030-01-01T04:29:59Z", status="confirmed")
+    assert response.json() == expected
+    assert buyer.put(URL + "/1", json=dict(DETAILS, price_minor=500),
+                     headers={"Authorization": token(buyer, 1)}).status_code == 200
+    assert inventory(buyer) == (0, [expected])
+
+
+def test_stock_and_unknown_event(buyer):
+    missing = buyer.post(URL + "/99/book", json={"tickets": 1})
+    assert missing.status_code == 404
+    assert "event" in missing.json()["detail"].lower()
+    excessive = buyer.post(BOOK, json={"tickets": 6})
+    assert excessive.status_code == 409
+    assert "seat" in excessive.json()["detail"].lower()
+    assert inventory(buyer) == (5, [])
+
+
+@pytest.mark.parametrize("second", [0, 1])
+def test_started_event(buyer, second):
+    from datetime import UTC, datetime
+
+    buyer.app.state.clock = lambda: datetime(2030, 1, 1, 4, 30, second, tzinfo=UTC)
+    result = buyer.post(BOOK, json={"tickets": 1})
+    assert result.status_code == 409
+    assert "started" in result.json()["detail"]
+    assert inventory(buyer) == (5, [])
+
+
+def test_last_seat_race(buyer):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy import event
+
+    engine = buyer.app.state.engine
+    with engine.begin() as db:
+        db.exec_driver_sql("UPDATE events SET available_seats=1")
+    gate = Barrier(2, timeout=5)
+    connections = set()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def synchronize(db, cursor, statement, params, context, many):
+        if statement == "BEGIN IMMEDIATE":
+            connections.add(id(db.connection.driver_connection))
+            gate.wait()
+
+    def reserve(user_id):
+        return buyer.post(BOOK, json={"tickets": 1},
+                          headers={"Authorization": token(buyer, user_id)})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(reserve, [1, 2]))
+    assert sorted(r.status_code for r in responses) == [201, 409]
+    assert len(connections) == 2
+    winner = next(r for r in responses if r.status_code == 201)
+    assert inventory(buyer) == (0, [winner.json()])
