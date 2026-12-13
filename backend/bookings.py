@@ -6,7 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from auth import User, current_user
 from events import EventId, utc_sort_key
 
-router = APIRouter(prefix="/api/events")
+router = APIRouter(prefix="/api")
 
 
 class TicketRequest(BaseModel):
@@ -14,7 +14,7 @@ class TicketRequest(BaseModel):
     tickets: int = Field(strict=True, ge=1, lt=2**63)
 
 
-@router.post("/{id}/book", status_code=201)
+@router.post("/events/{id}/book", status_code=201)
 def book(request: Request, id: EventId, order: TicketRequest, user: User = Depends(current_user)):
     try:
         return reserve(request.app.state, id, order.tickets, user.id)
@@ -56,3 +56,29 @@ def reserve(state, event_id: int, tickets: int, user_id: int):
             "user": user_id, "event": event_id, "tickets": tickets, "price": price,
             "total": total, "booked_at": now + "Z",
         }).mappings().one()
+
+
+@router.get("/bookings/me")
+def my_bookings(request: Request, user: User = Depends(current_user)):
+    with request.app.state.engine.connect() as db:
+        rows = db.execute(text("""
+            SELECT b.*, e.code, e.name, e.venue, e.category, e.starts_at,
+                   e.price_minor AS current_price, e.available_seats
+            FROM bookings b JOIN events e ON e.id = b.event_id
+            WHERE b.user_id = :owner
+            ORDER BY rtrim(b.booked_at, 'Z') DESC, b.id DESC
+        """), {"owner": user.id}).mappings()
+        return [
+            {
+                "id": row.id, "user_id": row.user_id, "event_id": row.event_id,
+                "tickets": row.tickets, "price_minor": row.price_minor,
+                "total_minor": row.total_minor, "booked_at": row.booked_at,
+                "status": row.status,
+                "event": {
+                    "id": row.event_id, "code": row.code, "name": row.name,
+                    "venue": row.venue, "category": row.category, "starts_at": row.starts_at,
+                    "price_minor": row.current_price, "available_seats": row.available_seats,
+                },
+            }
+            for row in rows
+        ]
