@@ -344,3 +344,68 @@ def test_total_outside_sqlite_integer_range(buyer):
     result = buyer.post(BOOK, json={"tickets": 2})
     assert result.status_code == 422
     assert inventory(buyer) == (5, [])
+
+
+ADD_SEATS = URL + "/1/add-seats"
+
+
+def add_seats(client, body, path=ADD_SEATS):
+    return client.post(path, json=body, headers={"Authorization": token(client, 1)})
+
+
+def test_seat_permissions_and_missing_event(buyer):
+    check_permissions(buyer, "POST", ADD_SEATS, {"seats": 50})
+    assert inventory(buyer) == (5, [])
+    missing = add_seats(buyer, {"seats": 50}, URL + "/999/add-seats")
+    assert missing.status_code == 404
+    assert "event" in missing.json()["detail"].lower()
+    assert inventory(buyer) == (5, [])
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"seats": None}, {"seats": 0}, {"seats": -1}, {"seats": 1.5},
+    {"seats": 2.0}, {"seats": True}, {"seats": "50"}, {"seats": 2**63},
+    {"seats": 1, "available_seats": 100},
+])
+def test_invalid_seat_addition(buyer, body):
+    assert add_seats(buyer, body).status_code == 422
+    assert inventory(buyer) == (5, [])
+
+
+def test_reopen_sold_out_event(buyer):
+    first = buyer.post(BOOK, json={"tickets": 5})
+    assert first.status_code == 201
+    assert inventory(buyer) == (0, [first.json()])
+    response = add_seats(buyer, {"seats": 50})
+    assert response.status_code == 200
+    assert response.json()["available_seats"] == 50
+    assert inventory(buyer) == (50, [first.json()])
+    assert buyer.post(BOOK, json={"tickets": 1}).status_code == 201
+    assert inventory(buyer)[0] == 49
+
+
+def test_concurrent_booking_and_addition(buyer):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy import event
+
+    gate = Barrier(2, timeout=5)
+    connections = set()
+
+    @event.listens_for(buyer.app.state.engine, "before_cursor_execute")
+    def synchronize(db, cursor, statement, params, context, many):
+        # Meet before either writer locks SQLite. The booking takes its lock at BEGIN.
+        if statement == "BEGIN IMMEDIATE" or (
+            statement.strip().startswith("UPDATE events") and "seats" in context.compiled_parameters[0]
+        ):
+            connections.add(id(db.connection.driver_connection))
+            gate.wait()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        increase = pool.submit(add_seats, buyer, {"seats": 50})
+        purchase = pool.submit(buyer.post, BOOK, json={"tickets": 2})
+        assert increase.result().status_code == 200
+        booking = purchase.result()
+    assert booking.status_code == 201
+    assert len(connections) == 2
+    assert inventory(buyer) == (53, [booking.json()])
