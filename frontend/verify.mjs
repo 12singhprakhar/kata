@@ -94,6 +94,24 @@ try {
           ),
       ),
     );
+    checks.push(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll("article")).every((card) => {
+          const bounds = card.getBoundingClientRect();
+          return Array.from(card.querySelectorAll("input,button")).every(
+            (control) => {
+              const rect = control.getBoundingClientRect();
+              return (
+                rect.left >= bounds.left &&
+                rect.right <= bounds.right &&
+                rect.width >= 44 &&
+                rect.height <= 60
+              );
+            },
+          );
+        }),
+      ),
+    );
     for (const [label, value] of Object.entries({
       "Event name": "jazz",
       Venue: "City Hall",
@@ -110,11 +128,48 @@ try {
     assert.equal(await page.locator("article").count(), 1);
     await button("Clear filters").click();
     await page.getByText("Sold out").waitFor();
+    const jazz = page.locator("article").filter({ hasText: "Midnight Jazz" });
+    assert(
+      await page
+        .locator("article")
+        .filter({ hasText: "Sold out" })
+        .getByText("Book", { exact: true })
+        .isDisabled(),
+    );
+    await jazz.getByRole("spinbutton").fill("2");
+    await jazz.getByText(/251.00/).waitFor();
+    await jazz.getByRole("button", { name: "Book" }).click();
+    await jazz.getByText("2 seats left").waitFor();
+    await button("My Bookings").click();
+    await page.getByText("Confirmed", { exact: true }).waitFor();
+    await page.screenshot({
+      path: join(tmpdir(), "encore-history-" + width + ".png"),
+      fullPage: true,
+    });
+    checks.push(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    checks.push(
+      await page
+        .locator(".history .info")
+        .evaluate((el) => el.getBoundingClientRect().width >= 200),
+    );
+    page.once("dialog", (dialog) => dialog.accept());
+    await button("Cancel").click();
+    await page.getByText("Cancelled", { exact: true }).waitFor();
+    await button("Events").click();
+    await jazz.getByText("4 seats left").waitFor();
     await button("Log out").click();
     await fill();
     await button("Log in").click();
     await page.getByText("Midnight Jazz").waitFor();
-    console.log(width, "auth, search and reset passed", checks.slice(-2));
+    console.log(
+      width,
+      "auth, search, booking and cancellation passed",
+      checks.slice(-5),
+    );
     await page.close();
   }
   assert(
