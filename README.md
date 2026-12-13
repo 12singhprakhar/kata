@@ -63,7 +63,7 @@ Use ISO 8601 with an offset or Z. Times are stored and returned in UTC. Prices a
 
 ### Seat-edit policy
 
-PUT /api/events/{id} replaces all event details (200). Send every field above except available_seats. Including inventory or an ID in the body returns 422. The update never writes the seat count, so older forms cannot undo bookings. After creation, inventory changes are reserved for booking, cancellation and seat addition. Those endpoints belong to later steps.
+PUT /api/events/{id} replaces all event details (200). Send every field above except available_seats. Including inventory or an ID in the body returns 422. The update never writes the seat count, so older forms cannot undo bookings. After creation, inventory changes are reserved for booking, cancellation and seat addition. Cancellation and seat addition are planned for later steps.
 
 DELETE /api/events/{id} removes unused events (204). Any booking history, including cancellations, blocks deletion (409). Both PUT and DELETE return 404 for unknown positive IDs.
 
@@ -85,3 +85,9 @@ A YYYY-MM-DD date covers a UTC calendar day. The lower limit starts at midnight 
 ```http
 GET /api/events/search?name=live&venue=hall&category=concert&date_from=2030-01-01&date_to=2030-01-31&price_min=0&price_max=5000
 ```
+
+## Book tickets
+
+Send POST /api/events/{id}/book with a bearer token and JSON body `{"tickets":2}`. Only positive JSON integers are accepted. Extra fields, including client prices and totals, return 422. A successful request returns 201 with the booking ID, user_id, event_id, tickets, price_minor, total_minor, booked_at (UTC) and confirmed status. A later event price change leaves these recorded amounts unchanged.
+
+The server checks the start time after acquiring the SQLite write lock. The conditional inventory decrement and confirmed booking insert commit together. Missing authentication returns 401, an unknown event returns 404, and insufficient seats or an event at or past its start returns 409. A total outside the signed SQLite integer range returns 422. A failed insert rolls back inventory and returns 500.
