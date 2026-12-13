@@ -23,6 +23,13 @@ class EventDetails(BaseModel):
     starts_at: AwareDatetime
     price_minor: Quantity
 
+    @field_validator("starts_at", mode="before")
+    @classmethod
+    def require_datetime_text(cls, value):
+        if not isinstance(value, str) or ":" not in value:
+            raise ValueError("Provide an ISO 8601 date and time with a UTC offset")
+        return value
+
     @field_validator("starts_at")
     @classmethod
     def normalize_time(cls, value):
