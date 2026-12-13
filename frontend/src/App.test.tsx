@@ -135,3 +135,53 @@ it("ends the session on server rejection", async () => {
   await screen.findByLabelText("Email");
   expect(sessionStorage.getItem("token")).toBeNull();
 });
+it("combines all filters and clears them", async () => {
+  signedIn();
+  const api = mock();
+  render(<App />);
+  await screen.findByText("No upcoming events");
+  const values = {
+    "Event name": "Wave Night",
+    Venue: "City Hall",
+    Category: "Concert",
+    "From (UTC)": "2035-01-01",
+    "To (UTC)": "2035-12-31",
+    "Min price (INR)": "0",
+    "Max price (INR)": "125.50",
+  };
+  for (const [label, value] of Object.entries(values))
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await screen.findByText("No matching events");
+  const url = new URL(api.mock.calls[1][0], "http://localhost");
+  expect(url.pathname).toBe("/api/events/search");
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    name: "Wave Night",
+    venue: "City Hall",
+    category: "Concert",
+    date_from: "2035-01-01",
+    date_to: "2035-12-31",
+    price_min: "0",
+    price_max: "12550",
+  });
+  fireEvent.click(screen.getByText("Clear filters"));
+  await screen.findByText("No upcoming events");
+  expect(api.mock.calls[2][0]).toBe("/api/events");
+  expect((screen.getByLabelText("Event name") as HTMLInputElement).value).toBe(
+    "",
+  );
+});
+it("rejects reversed limits before submitting", async () => {
+  signedIn();
+  const api = mock();
+  render(<App />);
+  await screen.findByText("No upcoming events");
+  for (const [label, value] of [
+    ["Min price (INR)", "50"],
+    ["Max price (INR)", "10"],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByText("Search"));
+  expect(screen.getByRole("alert").textContent).toContain("Minimum");
+  expect(api).toHaveBeenCalledTimes(1);
+});
