@@ -6,8 +6,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from auth import require_admin
+from auth import current_user, require_admin
 
+browse = APIRouter(prefix="/api/events", dependencies=[Depends(current_user)])
 router = APIRouter(prefix="/api/events", dependencies=[Depends(require_admin)])
 EventId = Annotated[int, Path(lt=2**63, ge=1)]
 Quantity = Annotated[int, Field(strict=True, ge=0, lt=2**63)]
@@ -84,3 +85,14 @@ def update_event(request: Request, id: EventId, event: EventDetails):
 @router.delete("/{id}", status_code=204)
 def delete_event(request: Request, id: EventId):
     write_event(request, "DELETE FROM events WHERE id=:id RETURNING id", {"id": id})
+
+
+@browse.get("", response_model=list[Event])
+def list_events(request: Request):
+    now = request.app.state.clock().astimezone(UTC).replace(tzinfo=None).isoformat()
+    # Remove Z so a whole second sorts before its fractional timestamps.
+    with request.app.state.engine.connect() as db:
+        return db.execute(text("""
+            SELECT * FROM events WHERE rtrim(starts_at, 'Z') > :now
+            ORDER BY rtrim(starts_at, 'Z'), id
+        """), {"now": now}).mappings().all()

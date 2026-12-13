@@ -1,6 +1,7 @@
 import os
 import secrets
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -9,7 +10,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 
 from auth import router
-from events import router as admin_events
+from events import browse, router as admin_events
 from database import DEFAULT_DATABASE, migrate, sqlite_engine
 
 
@@ -31,6 +32,8 @@ def create_app(path: Path = DEFAULT_DATABASE) -> FastAPI:
     app.state.jwt_key = key
     app.include_router(router)
     app.include_router(admin_events)
+    app.include_router(browse)
+    app.state.clock = lambda: datetime.now(UTC)
     app.state.engine = engine
 
     @app.exception_handler(RequestValidationError)
