@@ -383,3 +383,110 @@ time {
     grid-column: auto;
   }
 }
+
+header nav {
+  display: flex;
+  gap: 6px;
+}
+nav button {
+  background: transparent;
+  color: #615b75;
+}
+nav [aria-current] {
+  background: #efeafd;
+  color: #4924ab;
+}
+.purchase {
+  display: grid;
+  grid-template-columns: 80px minmax(96px, auto);
+  align-items: end;
+  gap: 10px 16px;
+  min-width: 200px;
+}
+.purchase strong {
+  display: block;
+  font-size: 17px;
+}
+.purchase div {
+  font-size: 14px;
+}
+.purchase button,
+.purchase span {
+  grid-column: 1/-1;
+  text-align: center;
+}
+.purchase button:disabled {
+  background: #eae7f3;
+  opacity: 1;
+  color: #615b75;
+  cursor: not-allowed;
+}
+.cancel {
+  color: #952233;
+  border: 1px solid #d6a6af;
+  border-radius: 10px;
+  padding: 0 20px;
+}
+.dashboard > p[role="status"] {
+  padding: 16px;
+  margin-bottom: 16px;
+  color: #11614f;
+}
+.dashboard > [role="alert"] {
+  margin-bottom: 16px;
+}
+@media (max-width: 920px) {
+  .ticket {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+  .price {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 0;
+    border-top: 2px dashed #e3dff0;
+    padding: 14px 0 0;
+    flex-wrap: wrap;
+  }
+  .history .info,
+  .cancel,
+  .purchase {
+    grid-column: 1/-1;
+  }
+  .purchase {
+    grid-template-columns: 76px 1fr auto;
+    min-width: 0;
+    gap: 10px;
+  }
+  .purchase button {
+    grid-column: auto;
+    padding: 0 17px;
+  }
+  .purchase span {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 650px) {
+  header {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+  header nav {
+    order: 3;
+    width: 100%;
+  }
+  nav button {
+    flex: 1;
+  }
+}
+@media (max-width: 370px) {
+  .purchase {
+    grid-template-columns: 76px 1fr;
+  }
+  .purchase button {
+    grid-column: 1/-1;
+  }
+}
