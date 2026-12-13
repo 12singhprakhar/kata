@@ -58,3 +58,44 @@ def test_invalid_credentials(client):
     unknown = client.post(LOGIN, json=dict(ACCOUNT, email="nobody@example.com"))
     assert wrong.status_code == unknown.status_code == 401
     assert wrong.json() == unknown.json() == {"detail": "Invalid email or password"}
+
+
+def add_test_routes(app):
+    from fastapi import Depends
+    from auth import current_user, require_admin
+
+    @app.get("/private")
+    def private(user=Depends(current_user)):
+        return user
+
+    @app.get("/admin")
+    def admin(user=Depends(require_admin)):
+        return user
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_access_control(client):
+    import jwt
+
+    add_test_routes(client.app)
+    account = client.post(REGISTER, json=ACCOUNT).json()
+    token = client.post(LOGIN, json=ACCOUNT).json()["access_token"]
+    assert client.get("/private", headers=bearer(token)).json() == account
+    assert client.get("/admin", headers=bearer(token)).status_code == 403
+    assert client.get("/admin").status_code == 401
+    key = client.app.state.jwt_key
+    header, payload, signature = token.split(".")
+    changed = "A" if signature[0] != "A" else "B"
+    tampered = f"{header}.{payload}.{changed}{signature[1:]}"
+    for invalid in [
+        tampered, "malformed",
+        jwt.encode({"sub": "1", "exp": 1}, key),
+        jwt.encode({"sub": "1"}, key),
+        jwt.encode({"sub": "999", "exp": 4102444800}, key),
+    ]:
+        response = client.get("/private", headers=bearer(invalid))
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Bearer"
