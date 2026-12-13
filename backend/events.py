@@ -87,6 +87,11 @@ def delete_event(request: Request, id: EventId):
     write_event(request, "DELETE FROM events WHERE id=:id RETURNING id", {"id": id})
 
 
+def utc_sort_key(instant: datetime) -> str:
+    """Match UTC event text without Z for exact fractional-second comparisons."""
+    return instant.astimezone(UTC).replace(tzinfo=None).isoformat()
+
+
 class SearchFilters(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: Label | None = None
@@ -94,7 +99,6 @@ class SearchFilters(BaseModel):
     category: Label | None = None
     price_min: int | None = Field(default=None, ge=0, lt=2**63)
     price_max: int | None = Field(default=None, ge=0, lt=2**63)
-
     date_from: str | None = None
     date_to: str | None = None
 
@@ -110,7 +114,7 @@ class SearchFilters(BaseModel):
         if instant.tzinfo is None:
             raise ValueError("Specify a UTC offset or Z for timestamps")
         try:
-            return instant.astimezone(UTC).replace(tzinfo=None).isoformat()
+            return utc_sort_key(instant)
         except OverflowError:
             raise ValueError("Date outside UTC range") from None
 
@@ -135,7 +139,7 @@ def list_events(request: Request):
 
 
 def upcoming(request: Request, filters: SearchFilters):
-    now = request.app.state.clock().astimezone(UTC).replace(tzinfo=None).isoformat()
+    now = utc_sort_key(request.app.state.clock())
     # Remove Z so a whole second sorts before its fractional timestamps.
     with request.app.state.engine.connect() as db:
         return db.execute(text("""
