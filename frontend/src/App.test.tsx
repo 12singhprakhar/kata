@@ -14,9 +14,13 @@ const jwt = (seconds = 900) =>
   ".signature";
 const reply = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status });
-const mock = () => {
+const mock = (admin = false) => {
   const fetcher = vi.fn().mockImplementation(async () => reply([]));
-  vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url === "/api/auth/me"
+      ? Promise.resolve(reply({ is_admin: admin }))
+      : fetcher(url, init),
+  );
   return fetcher;
 };
 afterEach(() => {
@@ -384,4 +388,26 @@ it("locks booking until refreshed inventory arrives", async () => {
   release(reply([{ ...concert, available_seats: 2 }]));
   await screen.findByText("2 seats left");
   expect(bookButton().disabled).toBe(false);
+});
+
+it("blocks ordinary members opening the admin hash directly", async () => {
+  signedIn();
+  location.hash = "admin";
+  const api = mock();
+  render(<App />);
+  await screen.findByText("Administrator access required");
+  expect(screen.queryByText("Admin")).toBeNull();
+  expect(screen.queryByText("New event")).toBeNull();
+  expect(api).not.toHaveBeenCalled();
+});
+it("shows the admin inventory only after the profile check", async () => {
+  signedIn();
+  const api = mock(true)
+    .mockResolvedValueOnce(reply([]))
+    .mockResolvedValueOnce(reply([concert]));
+  render(<App />);
+  fireEvent.click(await screen.findByText("Admin"));
+  await screen.findByText("Wave Night");
+  expect(api.mock.calls[1][0]).toBe("/api/admin/events");
+  expect(screen.getByText("New event")).toBeTruthy();
 });
