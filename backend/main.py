@@ -9,6 +9,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 
 from auth import router
+from events import router as admin_events
 from database import DEFAULT_DATABASE, migrate, sqlite_engine
 
 
@@ -29,6 +30,7 @@ def create_app(path: Path = DEFAULT_DATABASE) -> FastAPI:
         raise ValueError("JWT_SECRET requires at least 32 bytes")
     app.state.jwt_key = key
     app.include_router(router)
+    app.include_router(admin_events)
     app.state.engine = engine
 
     @app.exception_handler(RequestValidationError)
