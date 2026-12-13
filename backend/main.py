@@ -3,7 +3,10 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
 from auth import router, users
 from sqlalchemy import URL, create_engine, event
 
@@ -30,6 +33,16 @@ def create_app(path: Path = Path(__file__).with_name("tickets.sqlite3")) -> Fast
     app.state.jwt_key = key
     app.include_router(router)
     app.state.engine = engine
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith("/api/auth/"):
+            return JSONResponse(
+                status_code=422,
+                content={"detail": "Provide only a valid email and password. "
+                         "Registration requires a password of 12-256 characters."},
+            )
+        return await request_validation_exception_handler(request, exc)
 
     @app.get("/health")
     def health():
