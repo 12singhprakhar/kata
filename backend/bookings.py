@@ -86,9 +86,16 @@ def my_bookings(request: Request, user: User = Depends(current_user)):
 
 @router.post("/bookings/{id}/cancel")
 def cancel(request: Request, id: int = Path(ge=1, lt=2**63), user: User = Depends(current_user)):
-    with request.app.state.engine.begin() as db:
+    try:
+        return cancel_booking(request.app.state, id, user.id)
+    except SQLAlchemyError as error:
+        raise HTTPException(500, "Booking could not be cancelled") from error
+
+
+def cancel_booking(state, booking_id: int, owner_id: int):
+    with state.engine.begin() as db:
         db.exec_driver_sql("BEGIN IMMEDIATE")
-        now = utc_sort_key(request.app.state.clock())
+        now = utc_sort_key(state.clock())
         booking = db.execute(text("""
             UPDATE bookings SET status = 'cancelled'
             WHERE id = :id AND user_id = :owner AND status = 'confirmed'
@@ -97,14 +104,14 @@ def cancel(request: Request, id: int = Path(ge=1, lt=2**63), user: User = Depend
                     AND rtrim(starts_at, 'Z') > :now
               )
             RETURNING *
-        """), {"id": id, "owner": user.id, "now": now}).mappings().one_or_none()
+        """), {"id": booking_id, "owner": owner_id, "now": now}).mappings().one_or_none()
         if booking is None:
             existing = db.execute(text("""
                 SELECT user_id, status FROM bookings WHERE id = :id
-            """), {"id": id}).first()
+            """), {"id": booking_id}).first()
             if existing is None:
                 raise HTTPException(404, "Booking not found")
-            if existing.user_id != user.id:
+            if existing.user_id != owner_id:
                 raise HTTPException(403, "Only the booking owner may cancel")
             if existing.status == "cancelled":
                 raise HTTPException(409, "Booking already cancelled")
