@@ -1,7 +1,7 @@
 from datetime import UTC
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from auth import require_admin
 
 router = APIRouter(prefix="/api/events", dependencies=[Depends(require_admin)])
+EventId = Annotated[int, Path(lt=2**63, ge=1)]
 Quantity = Annotated[int, Field(strict=True, ge=0, lt=2**63)]
 Label = Annotated[str, Field(min_length=1)]
 
@@ -42,7 +43,10 @@ class Event(NewEvent):
 def write_event(request, statement, values):
     try:
         with request.app.state.engine.begin() as db:
-            return db.execute(text(statement), values).mappings().one()
+            row = db.execute(text(statement), values).mappings().one_or_none()
+            if row is None:
+                raise HTTPException(404, "Event not found")
+            return row
     except IntegrityError as error:
         if "events.code" in str(error.orig):
             raise HTTPException(409, "Event code already exists") from None
@@ -56,3 +60,13 @@ def create_event(request: Request, event: NewEvent):
         VALUES (:code, :name, :venue, :category, :starts_at, :price_minor, :available_seats)
         RETURNING *
     """, event.model_dump(mode="json"))
+
+
+@router.put("/{id}", response_model=Event)
+def update_event(request: Request, id: EventId, event: EventDetails):
+    # Inventory is updated independently by bookings, cancellations and seat additions.
+    return write_event(request, """
+        UPDATE events SET code=:code, name=:name, venue=:venue,
+            category=:category, starts_at=:starts_at, price_minor=:price_minor
+        WHERE id=:id RETURNING *
+    """, event.model_dump(mode="json") | {"id": id})
