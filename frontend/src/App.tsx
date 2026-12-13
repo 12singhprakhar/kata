@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useCallback, type FormEvent } from "react";
+import Dashboard from "./Dashboard";
 import { api, expiry } from "./api";
 const expired = "Your session expired. Please log in again.";
 function Brand() {
@@ -164,7 +165,7 @@ export default function App() {
         <button onClick={() => logout()}>Log out</button>
       </header>
       <main>
-        <h1>Upcoming events</h1>
+        <Dashboard token={token} logout={logout} />
       </main>
     </>
   );
