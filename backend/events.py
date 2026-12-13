@@ -2,7 +2,7 @@ from datetime import UTC
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -92,6 +92,15 @@ class SearchFilters(BaseModel):
     name: Label | None = None
     venue: Label | None = None
     category: Label | None = None
+    price_min: int | None = Field(default=None, ge=0, lt=2**63)
+    price_max: int | None = Field(default=None, ge=0, lt=2**63)
+
+    @model_validator(mode="after")
+    def validate_ranges(self):
+        if (self.price_min is not None and self.price_max is not None
+                and self.price_min > self.price_max):
+            raise ValueError("price_min cannot exceed price_max")
+        return self
 
 
 @browse.get("/search", response_model=list[Event])
@@ -113,5 +122,7 @@ def upcoming(request: Request, filters: SearchFilters):
               AND (:name IS NULL OR instr(lower(name), lower(:name)) > 0)
               AND (:venue IS NULL OR instr(lower(venue), lower(:venue)) > 0)
               AND (:category IS NULL OR category = :category COLLATE NOCASE)
+              AND (:price_min IS NULL OR price_minor >= :price_min)
+              AND (:price_max IS NULL OR price_minor <= :price_max)
             ORDER BY rtrim(starts_at, 'Z'), id
         """), {"now": now, **filters.model_dump()}).mappings().all()
