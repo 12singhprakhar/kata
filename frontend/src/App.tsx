@@ -189,6 +189,7 @@ function Member({
       });
     return () => control.abort();
   }, [token, logout]);
+  const revoke = useCallback(() => setRole("member"), []);
   const history = page === "bookings";
   useEffect(() => {
     const sync = () => setPage(location.hash.slice(1));
@@ -236,7 +237,7 @@ function Member({
         )}
         {page === "admin" ? (
           role === "admin" ? (
-            <Admin token={token} logout={logout} />
+            <Admin revoke={revoke} token={token} logout={logout} />
           ) : role === "loading" ? (
             <p role="status">Checking access...</p>
           ) : role === "member" ? (

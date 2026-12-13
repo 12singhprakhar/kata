@@ -1,5 +1,5 @@
 ﻿import { useState, useEffect, useRef, type FormEvent } from "react";
-import { api, SessionExpired } from "./api";
+import { api, RequestError, SessionExpired } from "./api";
 import type { Listing } from "./listing";
 
 export type Action =
@@ -44,10 +44,12 @@ export default function Editor({
   action,
   token,
   logout,
+  revoke,
   close,
 }: {
   action: Action;
   token: string;
+  revoke: () => void;
   logout: (reason: string) => void;
   close: (notice?: string) => void;
 }) {
@@ -80,6 +82,7 @@ export default function Editor({
         });
       close(notices[kind]);
     } catch (err) {
+      if (err instanceof RequestError && err.status === 403) return revoke();
       if (err instanceof SessionExpired)
         return logout("Session expired. Please log in again.");
       setError(err instanceof Error ? err.message : "Could not update event.");

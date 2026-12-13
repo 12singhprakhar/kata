@@ -1,12 +1,14 @@
 ﻿import { useEffect, useState } from "react";
-import { api, SessionExpired } from "./api";
+import { api, RequestError, SessionExpired } from "./api";
 import { type Listing, money } from "./listing";
 import Editor, { type Action } from "./Editor";
 export default function Admin({
   token,
   logout,
+  revoke,
 }: {
   token: string;
+  revoke: () => void;
   logout: (message: string) => void;
 }) {
   const [action, setAction] = useState<Action | null>(null);
@@ -26,15 +28,17 @@ export default function Admin({
       })
       .catch((err) => {
         if (control.signal.aborted) return;
+        if (err instanceof RequestError && err.status === 403) return revoke();
         if (err instanceof SessionExpired)
           logout("Session expired. Please log in again.");
         else setError(err.message);
       });
     return () => control.abort();
-  }, [token, logout, version]);
+  }, [token, logout, version, revoke]);
   if (action)
     return (
       <Editor
+        revoke={revoke}
         action={action}
         token={token}
         logout={logout}
