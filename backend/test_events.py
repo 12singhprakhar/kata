@@ -102,3 +102,29 @@ def test_edit(admin):
     assert response.json() == dict(before[0], name="Updated", available_seats=3)
     assert rows(admin) == [response.json(), before[1]]
     assert admin.put(path, json=dict(DETAILS, code="NEW")).json()["code"] == "NEW"
+
+
+def test_delete_unused(admin):
+    admin.post(URL, json=EVENT)
+    path = URL + "/1"
+    check_permissions(admin, "DELETE", path)
+    assert admin.delete(path).status_code == 204
+    assert not rows(admin)
+    assert admin.delete(path).status_code == 404
+
+
+@pytest.mark.parametrize("status", ["confirmed", "cancelled"])
+def test_delete_preserves_history(admin, status):
+    admin.post(URL, json=EVENT)
+    before = rows(admin)
+    with admin.app.state.engine.begin() as db:
+        db.exec_driver_sql("""
+            INSERT INTO bookings (user_id,event_id,tickets,price_minor,total_minor,booked_at,status)
+            VALUES (2,1,1,1250,1250,'2029-01-01T00:00:00Z',?)
+        """, (status,))
+    response = admin.delete(URL + "/1")
+    assert response.status_code == 409
+    assert "booking" in response.json()["detail"]
+    assert rows(admin) == before
+    with admin.app.state.engine.connect() as db:
+        assert db.exec_driver_sql("SELECT status FROM bookings").scalar_one() == status
