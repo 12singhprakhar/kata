@@ -418,3 +418,20 @@ def test_seat_increment_overflow_preserves_inventory(buyer):
     assert result.status_code == 422
     assert "seat" in result.json()["detail"].lower()
     assert inventory(buyer) == (maximum, [])
+
+
+MINE = "/api/bookings/me"
+CANCEL = "/api/bookings/1/cancel"
+
+
+def test_private_booking_history(buyer):
+    assert buyer.get(MINE, headers={"Authorization": ""}).status_code == 401
+    assert buyer.get(MINE).json() == []
+    original = buyer.post(BOOK, json={"tickets": 2}).json()
+    admin_headers = {"Authorization": token(buyer, 1)}
+    other = buyer.post(BOOK, json={"tickets": 1}, headers=admin_headers).json()
+    changed = buyer.put(URL + "/1", json=dict(DETAILS, price_minor=4500),
+                        headers=admin_headers).json()
+    assert changed["price_minor"] == 4500
+    assert buyer.get(MINE).json() == [dict(original, event=changed)]
+    assert buyer.get(MINE, headers=admin_headers).json() == [dict(other, event=changed)]
