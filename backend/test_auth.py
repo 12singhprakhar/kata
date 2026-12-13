@@ -35,3 +35,26 @@ def test_reject_invalid_registration(client, extra):
     response = client.post(REGISTER, json=ACCOUNT | extra)
     assert response.status_code == 422
     assert ACCOUNT["password"] not in response.text
+
+
+def test_login(client):
+    import jwt
+    import time
+
+    client.post(REGISTER, json=ACCOUNT)
+    result = client.post(LOGIN, json=dict(ACCOUNT, email="alice@example.com"))
+    assert result.status_code == 200
+    assert set(result.json()) == {"access_token", "token_type"}
+    assert result.json()["token_type"] == "bearer"
+    claims = jwt.decode(result.json()["access_token"], client.app.state.jwt_key,
+                        algorithms=["HS256"])
+    assert claims["sub"] == "1"
+    assert 0 < claims["exp"] - time.time() <= 1800
+
+
+def test_invalid_credentials(client):
+    client.post(REGISTER, json=ACCOUNT)
+    wrong = client.post(LOGIN, json=dict(ACCOUNT, password="bad"))
+    unknown = client.post(LOGIN, json=dict(ACCOUNT, email="nobody@example.com"))
+    assert wrong.status_code == unknown.status_code == 401
+    assert wrong.json() == unknown.json() == {"detail": "Invalid email or password"}
