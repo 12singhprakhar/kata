@@ -268,3 +268,101 @@ it("shows booking errors without retrying the purchase", async () => {
   expect(bookButton().disabled).toBe(false);
   expect(api).toHaveBeenCalledTimes(2);
 });
+const openHistory = () =>
+  fireEvent.click(screen.getByRole("button", { name: "My Bookings" }));
+const cancelButton = () => screen.getByRole("button", { name: "Cancel" });
+it("shows original totals and only cancels eligible bookings after confirmation", async () => {
+  signedIn();
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+  vi.stubGlobal("confirm", confirm);
+  const changed = { ...booking, event: { ...concert, price_minor: 90000 } };
+  const cancelled = { ...changed, status: "cancelled" };
+  const api = mock()
+    .mockResolvedValueOnce(reply([]))
+    .mockResolvedValueOnce(
+      reply([
+        changed,
+        { ...cancelled, id: 18 },
+        {
+          ...changed,
+          id: 19,
+          event: { ...concert, starts_at: "2020-01-01T00:00:00Z" },
+        },
+      ]),
+    )
+    .mockResolvedValueOnce(reply(cancelled))
+    .mockResolvedValueOnce(reply([cancelled]))
+    .mockResolvedValueOnce(reply([{ ...concert, available_seats: 6 }]));
+  render(<App />);
+  openHistory();
+  await screen.findByText("Cancelled");
+  expect(screen.getAllByText("Confirmed")).toHaveLength(2);
+  expect(document.body.textContent).toContain("251.00");
+  expect(document.body.textContent).not.toContain("900.00");
+  expect(api.mock.calls[1][0]).toBe("/api/bookings/me");
+  fireEvent.click(cancelButton());
+  expect(api).toHaveBeenCalledTimes(2);
+  fireEvent.click(cancelButton());
+  fireEvent.click(cancelButton());
+  await waitFor(() => expect(screen.queryByText("Confirmed")).toBeNull());
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(api.mock.calls[2][0]).toBe("/api/bookings/17/cancel");
+  expect(api.mock.calls[2][1].method).toBe("POST");
+  expect(api.mock.calls[3][0]).toBe("/api/bookings/me");
+  expect(screen.queryByText("Cancel")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Events" }));
+  await screen.findByText("6 seats left");
+});
+it("hides cancel when the event starts with history open", async () => {
+  vi.useFakeTimers();
+  signedIn();
+  mock()
+    .mockResolvedValueOnce(reply([]))
+    .mockResolvedValueOnce(
+      reply([
+        {
+          ...booking,
+          event: {
+            ...concert,
+            starts_at: new Date(Date.now() + 2000).toISOString(),
+          },
+        },
+      ]),
+    );
+  render(<App />);
+  openHistory();
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(cancelButton()).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(1999));
+  expect(screen.queryByText("Cancel")).toBeNull();
+});
+it("retries failed history and handles empty history", async () => {
+  signedIn();
+  mock()
+    .mockResolvedValueOnce(reply([]))
+    .mockResolvedValueOnce(reply({ detail: "History unavailable" }, 500));
+  render(<App />);
+  openHistory();
+  await screen.findByText(/History unavailable/);
+  fireEvent.click(screen.getByText("Retry"));
+  await screen.findByText("No bookings yet");
+});
+it.each([409, 500])("handles cancellation error %s", async (status) => {
+  signedIn();
+  vi.stubGlobal("confirm", () => true);
+  const api = mock()
+    .mockResolvedValueOnce(reply([]))
+    .mockResolvedValueOnce(reply([booking]))
+    .mockResolvedValueOnce(reply({ detail: "Cannot cancel" }, status))
+    .mockResolvedValueOnce(reply([{ ...booking, status: "cancelled" }]));
+  render(<App />);
+  openHistory();
+  await screen.findByText("Confirmed");
+  fireEvent.click(cancelButton());
+  await screen.findByText("Cannot cancel");
+  if (status === 409) await screen.findByText("Cancelled");
+  else {
+    expect(cancelButton()).toBeTruthy();
+    expect(api).toHaveBeenCalledTimes(3);
+  }
+});
