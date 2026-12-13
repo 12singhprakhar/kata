@@ -1,5 +1,5 @@
 ﻿import { useState, useEffect } from "react";
-import { type Listing, money } from "./Dashboard";
+import { type Listing, money } from "./listing";
 import { api, RequestError, SessionExpired } from "./api";
 import { useStarted } from "./useStarted";
 
