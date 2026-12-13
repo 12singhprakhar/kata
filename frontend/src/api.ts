@@ -1,4 +1,11 @@
-﻿export class SessionExpired extends Error {}
+﻿export class RequestError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+export class SessionExpired extends Error {}
 export async function api<T>(
   path: string,
   options: { token?: string; body?: unknown; signal?: AbortSignal } = {},
@@ -16,7 +23,8 @@ export async function api<T>(
   if (token && response.status === 401) throw new SessionExpired();
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null)
-    throw new Error(
+    throw new RequestError(
+      response.status,
       typeof data?.detail === "string"
         ? data.detail
         : "Request failed. Please try again.",

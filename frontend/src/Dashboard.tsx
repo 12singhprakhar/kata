@@ -1,4 +1,6 @@
-﻿import Filters from "./Filters";
+﻿import { useStarted } from "./useStarted";
+import { RequestError } from "./api";
+import Filters from "./Filters";
 import { useEffect, useState } from "react";
 import { api, SessionExpired } from "./api";
 
@@ -16,7 +18,22 @@ const money = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
 });
-function Ticket({ event: e }: { event: Listing }) {
+type Receipt = { tickets: number; total_minor: number };
+type Purchase = (event: Listing, tickets: number) => void;
+function Ticket({
+  event: e,
+  busy,
+  buy,
+}: {
+  event: Listing;
+  busy: boolean;
+  buy: Purchase;
+}) {
+  const [quantity, setQuantity] = useState("1");
+  const count = Number(quantity);
+  const valid =
+    Number.isSafeInteger(count) && count > 0 && count <= e.available_seats;
+  const started = useStarted(e.starts_at);
   const date = new Date(e.starts_at);
   return (
     <li>
@@ -49,6 +66,42 @@ function Ticket({ event: e }: { event: Listing }) {
               : "Sold out"}
           </span>
         </div>
+        <form
+          className="purchase"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (valid && !busy && Date.now() < date.getTime()) buy(e, count);
+          }}
+        >
+          <label>
+            Tickets
+            <input
+              aria-label={"Tickets for " + e.name}
+              type="number"
+              min="1"
+              max={e.available_seats || 1}
+              step="1"
+              required
+              disabled={busy || started || !e.available_seats}
+              value={quantity}
+              onChange={(ev) => setQuantity(ev.target.value)}
+            />
+          </label>
+          <div>
+            Total{" "}
+            <strong>
+              {valid ? money.format((count * e.price_minor) / 100) : "?"}
+            </strong>
+          </div>
+          <button
+            type="submit"
+            className="primary"
+            disabled={!valid || busy || started}
+          >
+            Book
+          </button>
+          {started && <span>Started</span>}
+        </form>
       </article>
     </li>
   );
@@ -60,6 +113,41 @@ export default function Dashboard({
   token: string;
   logout: (message: string) => void;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(
+    null,
+  );
+  async function buy(event: Listing, tickets: number) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const receipt = await api<Receipt>("events/" + event.id + "/book", {
+        token,
+        body: { tickets },
+      });
+      setNotice({
+        error: false,
+        text:
+          "Booking confirmed for " +
+          event.name +
+          " ? " +
+          money.format(receipt.total_minor / 100),
+      });
+      retry((n) => n + 1);
+    } catch (error) {
+      if (error instanceof SessionExpired)
+        return logout("Your session expired. Please log in again.");
+      setNotice({
+        error: true,
+        text: error instanceof Error ? error.message : "Booking failed",
+      });
+      if (error instanceof RequestError && [404, 409].includes(error.status))
+        retry((n) => n + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
   const [items, setItems] = useState<Listing[] | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -106,6 +194,7 @@ export default function Dashboard({
           retry((n) => n + 1);
         }}
       />
+      {notice && <p role={notice.error ? "alert" : "status"}>{notice.text}</p>}
       {error ? (
         <div role="alert">
           {error}{" "}
@@ -128,7 +217,7 @@ export default function Dashboard({
       ) : (
         <ul className="grid gap-4">
           {items.map((event) => (
-            <Ticket event={event} key={event.id} />
+            <Ticket busy={busy} buy={buy} event={event} key={event.id} />
           ))}
         </ul>
       )}
