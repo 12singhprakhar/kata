@@ -72,6 +72,19 @@ def create_event(request: Request, event: NewEvent):
     """, event.model_dump(mode="json"))
 
 
+class SeatAddition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    seats: int = Field(strict=True, ge=1, lt=2**63)
+
+
+@router.post("/{id}/add-seats", response_model=Event)
+def add_seats(request: Request, id: EventId, addition: SeatAddition):
+    return write_event(request, """
+        UPDATE events SET available_seats = available_seats + :seats
+        WHERE id = :id RETURNING *
+    """, {"id": id, "seats": addition.seats})
+
+
 @router.put("/{id}", response_model=Event)
 def update_event(request: Request, id: EventId, event: EventDetails):
     # Inventory is updated independently by bookings, cancellations and seat additions.
