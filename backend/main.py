@@ -8,8 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 
-from auth import router, users
-from database import DEFAULT_DATABASE, sqlite_engine
+from auth import router
+from database import DEFAULT_DATABASE, migrate, sqlite_engine
 
 
 def create_app(path: Path = DEFAULT_DATABASE) -> FastAPI:
@@ -17,7 +17,7 @@ def create_app(path: Path = DEFAULT_DATABASE) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app):
-        users.metadata.create_all(engine)
+        migrate(engine)
         try:
             yield
         finally:

@@ -6,8 +6,8 @@ from pathlib import Path
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
-from auth import Credentials, create_user, users
-from database import DEFAULT_DATABASE, sqlite_engine
+from auth import Credentials, create_user
+from database import DEFAULT_DATABASE, migrate, sqlite_engine
 
 
 def main(argv=None) -> int:
@@ -27,7 +27,7 @@ def main(argv=None) -> int:
 
     engine = sqlite_engine(args.database)
     try:
-        users.metadata.create_all(engine)
+        migrate(engine)
         create_user(engine, credentials, admin=True)
     except IntegrityError:
         print("Email already registered.", file=sys.stderr)
