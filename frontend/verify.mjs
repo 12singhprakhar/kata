@@ -10,6 +10,7 @@ const python =
   process.platform === "win32"
     ? ".venv/Scripts/python.exe"
     : ".venv/bin/python";
+const adminPassword = randomUUID();
 const backend = spawn(
   python,
   [
@@ -20,9 +21,12 @@ from pathlib import Path
 import tempfile, socket, uvicorn
 from main import create_app
 from database import migrate
+from auth import Credentials, create_user
+import os
 with tempfile.TemporaryDirectory() as tmp:
     app=create_app(Path(tmp)/'verify.sqlite3')
     migrate(app.state.engine)
+    create_user(app.state.engine, Credentials(email="organizer@example.com", password=os.environ["VERIFY_PASSWORD"]),admin=True)
     with app.state.engine.begin() as db:
         for code,name,category,price,seats in [('JAZZ','Midnight Jazz','Concert',12550,4),('ART','The Art of Type','Conference',0,0),('STAGE','The Glass House','Theatre',75000,25)]:
             db.exec_driver_sql("INSERT INTO events (code,name,venue,category,starts_at,price_minor,available_seats) VALUES (?,?,'City Hall',?,'2035-06-01T19:00:00Z',?,?)",(code,name,category,price,seats))
@@ -32,7 +36,11 @@ with tempfile.TemporaryDirectory() as tmp:
     uvicorn.Server(uvicorn.Config(app,log_level='warning')).run(sockets=[sock])
 `,
   ],
-  { cwd: "../backend", stdio: ["ignore", "pipe", "inherit"] },
+  {
+    env: { ...process.env, VERIFY_PASSWORD: adminPassword },
+    cwd: "../backend",
+    stdio: ["ignore", "pipe", "inherit"],
+  },
 );
 let browser, vite;
 try {
@@ -170,6 +178,94 @@ try {
       "auth, search, booking and cancellation passed",
       checks.slice(-5),
     );
+    assert.equal(await button("Admin").count(), 0);
+    await page.goto(vite.resolvedUrls.local[0] + "#admin");
+    await page.getByText("Administrator access required").waitFor();
+    assert.equal(
+      await page.evaluate(
+        async () =>
+          (
+            await fetch("/api/admin/events", {
+              headers: { Authorization: "Bearer " + sessionStorage.token },
+            })
+          ).status,
+      ),
+      403,
+    );
+    await button("Log out").click();
+    await page.getByLabel("Email").fill("organizer@example.com");
+    await page.getByLabel("Password").fill(adminPassword);
+    await page.keyboard.press("Enter");
+    await button("Admin").press("Enter");
+    await page.getByText("Midnight Jazz").waitFor();
+    const fits = () =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    checks.push(
+      await fits(),
+      await page
+        .locator(".managed")
+        .first()
+        .locator(".info")
+        .evaluate((el) => el.clientWidth >= 200),
+    );
+    await button("New event").press("Enter");
+    await page.getByLabel("Event code").waitFor();
+    assert(
+      await page
+        .getByLabel("Event code")
+        .evaluate((el) => el === document.activeElement),
+    );
+    await page.keyboard.type("JAZZ");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("Sunset Sessions");
+    for (const [label, value] of Object.entries({
+      Venue: "Open Air Theatre",
+      Category: "Concert",
+      "Start (UTC)": "2036-05-10T16:00",
+      "Ticket price (INR)": "350.50",
+      "Available seats": "30",
+    }))
+      await page.getByLabel(label).fill(value);
+    await button("Create event").press("Enter");
+    await page.getByText("Event code already exists").waitFor();
+    assert.equal(
+      await page.getByLabel("Event name").inputValue(),
+      "Sunset Sessions",
+    );
+    await page.getByLabel("Event code").fill("SUNSET");
+    checks.push(
+      await fits(),
+      await page
+        .getByLabel("Start (UTC)")
+        .evaluate((el) => el.clientWidth >= 220),
+    );
+    await button("Create event").press("Enter");
+    const card = page.locator("article").filter({ hasText: "Sunset Sessions" });
+    await card.getByText("30 available").waitFor();
+    await card.getByText("Edit", { exact: true }).press("Enter");
+    await page.getByLabel("Venue").fill("Riverside Arena");
+    await page.screenshot({
+      path: join(tmpdir(), "encore-edit-" + width + ".png"),
+      fullPage: true,
+    });
+    await button("Save changes").press("Enter");
+    await card.getByText(/Riverside Arena/).waitFor();
+    await card.getByText("Add seats").press("Enter");
+    await page.getByLabel("Seats to add").fill("20");
+    await button("Confirm addition").press("Enter");
+    await card.getByText("50 available").waitFor();
+    await page.screenshot({
+      path: join(tmpdir(), "encore-admin-" + width + ".png"),
+      fullPage: true,
+    });
+    await card.getByText("Delete").press("Enter");
+    await button("Cancel").press("Enter");
+    await card.getByText("Delete").press("Enter");
+    await button("Confirm deletion").press("Enter");
+    await page.getByText("Event deleted").waitFor();
+    await page.getByText("Midnight Jazz").waitFor();
+    assert.equal(await card.count(), 0);
+    console.log(width, "admin keyboard and layout", checks.slice(-4));
     await page.close();
   }
   assert(
