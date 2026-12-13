@@ -1,4 +1,4 @@
-﻿// Exercise the assessment walkthrough against two successive Uvicorn processes.
+// Exercise the assessment walkthrough against two successive Uvicorn processes.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -24,8 +24,8 @@ let server, base, browser, vite;
 async function stop() {
   if (server && server.exitCode === null && server.signalCode === null) {
     const closed = once(server, "exit");
-    server.kill();
-    await closed;
+    server.stdin.end();
+    assert.equal((await closed)[0], 0);
   }
 }
 async function start() {
@@ -58,13 +58,19 @@ if fresh:
 sock=socket.socket()
 sock.bind(("127.0.0.1",0))
 print(sock.getsockname()[1])
-uvicorn.Server(uvicorn.Config(app,log_level="warning")).run(sockets=[sock])
+import threading, sys
+service=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+def shutdown():
+    sys.stdin.read()
+    service.should_exit=True
+threading.Thread(target=shutdown,daemon=True).start()
+service.run(sockets=[sock])
 `,
     ],
     {
       cwd: "../backend",
       env: { ...process.env, DEMO_DB: file, DEMO_PASS: passwords.organizer },
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["pipe", "pipe", "inherit"],
     },
   );
   const port = Number(

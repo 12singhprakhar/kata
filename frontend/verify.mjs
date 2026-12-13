@@ -1,4 +1,4 @@
-﻿import { chromium } from "playwright-core";
+import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -33,13 +33,19 @@ with tempfile.TemporaryDirectory() as tmp:
     sock=socket.socket()
     sock.bind(('127.0.0.1',0))
     print(sock.getsockname()[1])
-    uvicorn.Server(uvicorn.Config(app,log_level='warning')).run(sockets=[sock])
+    import threading, sys
+    service=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+    def shutdown():
+        sys.stdin.read()
+        service.should_exit=True
+    threading.Thread(target=shutdown,daemon=True).start()
+    service.run(sockets=[sock])
 `,
   ],
   {
     env: { ...process.env, VERIFY_PASSWORD: adminPassword },
     cwd: "../backend",
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["pipe", "pipe", "inherit"],
   },
 );
 let browser, vite;
@@ -273,7 +279,11 @@ try {
     "Keyboard focus or responsive control size failed",
   );
 } finally {
-  backend.kill();
+  if (backend.exitCode === null) {
+    const closed = once(backend, "exit");
+    backend.stdin.end();
+    assert.equal((await closed)[0], 0);
+  }
   await browser?.close();
   await vite?.close();
 }
