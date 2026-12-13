@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+﻿import Filters from "./Filters";
+import { useEffect, useState } from "react";
 import { api, SessionExpired } from "./api";
 
 type Listing = {
@@ -61,6 +62,7 @@ export default function Dashboard({
 }) {
   const [items, setItems] = useState<Listing[] | null>(null);
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -68,7 +70,10 @@ export default function Dashboard({
     let timer: number;
     async function load() {
       try {
-        const results = await api<Listing[]>("events", { token, signal });
+        const results = await api<Listing[]>(
+          query ? "events/search?" + query : "events",
+          { token, signal },
+        );
         if (signal.aborted) return;
         setItems(results);
         setError("");
@@ -86,13 +91,21 @@ export default function Dashboard({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [token, logout, attempt]);
+  }, [token, logout, attempt, query]);
   return (
     <div className="dashboard">
       <h1>Upcoming events</h1>
       <p className="muted">
         Local times · Availability updates every 30 seconds
       </p>
+      <Filters
+        apply={(value) => {
+          setQuery(value);
+          setItems(null);
+          setError("");
+          retry((n) => n + 1);
+        }}
+      />
       {error ? (
         <div role="alert">
           {error}{" "}
@@ -109,7 +122,9 @@ export default function Dashboard({
       ) : !items ? (
         <p role="status">Loading events…</p>
       ) : !items.length ? (
-        <p role="status">No upcoming events</p>
+        <p role="status">
+          {query ? "No matching events" : "No upcoming events"}
+        </p>
       ) : (
         <ul className="grid gap-4">
           {items.map((event) => (
