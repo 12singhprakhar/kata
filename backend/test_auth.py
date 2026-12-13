@@ -117,3 +117,10 @@ def test_admin_command(tmp_path, monkeypatch, capsys):
         result = session.get("/admin", headers=bearer(token))
         assert result.status_code == 200
         assert result.json() == {"id": 1, "email": "alice@example.com", "is_admin": True}
+
+
+def test_validation_does_not_echo_sensitive_fields(client):
+    for endpoint in (REGISTER, LOGIN):
+        result = client.post(endpoint, json=dict(ACCOUNT, password_hash="private-digest"))
+        assert result.status_code == 422
+        assert "private-digest" not in result.text
