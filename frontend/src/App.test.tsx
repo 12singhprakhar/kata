@@ -82,3 +82,56 @@ it("rejects expired tokens on reload", async () => {
   await waitFor(() => expect(sessionStorage.getItem("token")).toBeNull());
   expect(api).not.toHaveBeenCalled();
 });
+const concert = {
+  id: 1,
+  code: "WAVE",
+  name: "Wave Night",
+  category: "Concert",
+  venue: "City Hall",
+  starts_at: "2035-06-01T19:00:00Z",
+  price_minor: 12550,
+  available_seats: 4,
+};
+function signedIn() {
+  const token = jwt();
+  sessionStorage.setItem("token", token);
+  return token;
+}
+it("loads with authorization, displays availability and refreshes", async () => {
+  vi.useFakeTimers();
+  const token = signedIn();
+  const api = mock()
+    .mockResolvedValueOnce(reply([concert]))
+    .mockResolvedValueOnce(reply([{ ...concert, available_seats: 0 }]));
+  render(<App />);
+  expect(screen.getByText(/Loading events/)).toBeTruthy();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(api.mock.calls[0][1].headers.Authorization).toBe("Bearer " + token);
+  expect(screen.getByText("Wave Night")).toBeTruthy();
+  expect(screen.getByText(/4 seats/)).toBeTruthy();
+  expect(document.querySelector("time")?.dateTime).toBe(concert.starts_at);
+  expect(document.body.textContent).toContain("125.50");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30000);
+  });
+  expect(screen.getByText("Sold out")).toBeTruthy();
+});
+it("recovers from failure and shows empty state", async () => {
+  signedIn();
+  mock().mockResolvedValueOnce(reply({ detail: "Unavailable" }, 503));
+  render(<App />);
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Unavailable",
+  );
+  fireEvent.click(screen.getByText("Retry"));
+  expect(await screen.findByText("No upcoming events")).toBeTruthy();
+});
+it("ends the session on server rejection", async () => {
+  signedIn();
+  mock().mockResolvedValueOnce(reply({}, 401));
+  render(<App />);
+  await screen.findByLabelText("Email");
+  expect(sessionStorage.getItem("token")).toBeNull();
+});
