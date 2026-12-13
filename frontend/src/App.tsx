@@ -1,9 +1,8 @@
 ﻿import { useState, useEffect, useCallback, type FormEvent } from "react";
 import Admin from "./Admin";
-import { SessionExpired } from "./api";
 import History from "./History";
 import Dashboard from "./Dashboard";
-import { api, expiry } from "./api";
+import { api, expiry, SessionExpired } from "./api";
 const expired = "Your session expired. Please log in again.";
 function Brand() {
   return (
@@ -239,7 +238,7 @@ function Member({
           role === "admin" ? (
             <Admin token={token} logout={logout} />
           ) : role === "loading" ? (
-            <p role="status">Checking access?</p>
+            <p role="status">Checking access...</p>
           ) : role === "member" ? (
             <p role="alert">Administrator access required</p>
           ) : null

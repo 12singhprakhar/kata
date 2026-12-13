@@ -6,6 +6,18 @@
   }
 }
 export class SessionExpired extends Error {}
+function errorMessage(detail: unknown) {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && detail.length) {
+    return detail
+      .map((issue) =>
+        [issue?.loc?.at(-1), issue?.msg].filter(Boolean).join(": "),
+      )
+      .join(". ");
+  }
+  return "Request failed. Please try again.";
+}
+
 export async function api<T>(
   path: string,
   options: {
@@ -29,18 +41,7 @@ export async function api<T>(
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null)
-    throw new RequestError(
-      response.status,
-      typeof data?.detail === "string"
-        ? data.detail
-        : Array.isArray(data?.detail)
-          ? data.detail
-              .map((issue: { loc?: string[]; msg: string }) =>
-                [issue.loc?.at(-1), issue.msg].filter(Boolean).join(": "),
-              )
-              .join(". ")
-          : "Request failed. Please try again.",
-    );
+    throw new RequestError(response.status, errorMessage(data?.detail));
   return data;
 }
 export function expiry(token: string) {
