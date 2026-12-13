@@ -185,3 +185,86 @@ it("rejects reversed limits before submitting", async () => {
   expect(screen.getByRole("alert").textContent).toContain("Minimum");
   expect(api).toHaveBeenCalledTimes(1);
 });
+const booking = {
+  id: 17,
+  event_id: 1,
+  tickets: 2,
+  price_minor: 12550,
+  total_minor: 25100,
+  status: "confirmed",
+  booked_at: "2026-01-01T10:00:00Z",
+  event: concert,
+};
+const bookButton = () =>
+  screen.getByRole("button", { name: "Book" }) as HTMLButtonElement;
+it("validates quantity, submits once and displays the actual charged total after a price change", async () => {
+  signedIn();
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  const api = mock()
+    .mockResolvedValueOnce(reply([concert]))
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce(
+      reply([{ ...concert, available_seats: 2, price_minor: 15000 }]),
+    );
+  render(<App />);
+  await screen.findByText(concert.name);
+  const input = screen.getByLabelText("Tickets for Wave Night");
+  for (const value of ["0", "1.5", "5", ""]) {
+    fireEvent.change(input, { target: { value } });
+    expect(bookButton().disabled).toBe(true);
+  }
+  fireEvent.change(input, { target: { value: "2" } });
+  expect(document.body.textContent).toContain("251.00");
+  fireEvent.click(bookButton());
+  fireEvent.click(bookButton());
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(api.mock.calls[1][0]).toBe("/api/events/1/book");
+  expect(api.mock.calls[1][1].body).toBe('{"tickets":2}');
+  resolve(reply({ ...booking, total_minor: 30000, price_minor: 15000 }, 201));
+  await screen.findByText("2 seats left");
+  expect(screen.getByRole("status").textContent).toContain("300.00");
+});
+it("disables booking exactly at start while open", async () => {
+  vi.useFakeTimers();
+  signedIn();
+  mock().mockResolvedValueOnce(
+    reply([
+      { ...concert, starts_at: new Date(Date.now() + 2000).toISOString() },
+    ]),
+  );
+  render(<App />);
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(bookButton().disabled).toBe(false);
+  await act(async () => vi.advanceTimersByTimeAsync(1999));
+  expect(bookButton().disabled).toBe(true);
+});
+it("reloads sold-out stock after a stale booking conflict", async () => {
+  signedIn();
+  mock()
+    .mockResolvedValueOnce(reply([concert]))
+    .mockResolvedValueOnce(reply({ detail: "Not enough seats" }, 409))
+    .mockResolvedValueOnce(reply([{ ...concert, available_seats: 0 }]));
+  render(<App />);
+  await screen.findByText(concert.name);
+  fireEvent.click(bookButton());
+  await screen.findByText("Sold out");
+  expect(bookButton().disabled).toBe(true);
+  expect(screen.getByRole("alert").textContent).toContain("Not enough seats");
+});
+it("shows booking errors without retrying the purchase", async () => {
+  signedIn();
+  const api = mock()
+    .mockResolvedValueOnce(reply([concert]))
+    .mockResolvedValueOnce(reply({ detail: "Booking failed" }, 500));
+  render(<App />);
+  await screen.findByText(concert.name);
+  fireEvent.click(bookButton());
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Booking failed",
+  );
+  expect(bookButton().disabled).toBe(false);
+  expect(api).toHaveBeenCalledTimes(2);
+});
