@@ -66,3 +66,22 @@ Use ISO 8601 with an offset or Z. Times are stored and returned in UTC. Prices a
 PUT /api/events/{id} replaces all event details (200). Send every field above except available_seats. Including inventory or an ID in the body returns 422. The update never writes the seat count, so older forms cannot undo bookings. After creation, inventory changes are reserved for booking, cancellation and seat addition. Those endpoints belong to later steps.
 
 DELETE /api/events/{id} removes unused events (204). Any booking history, including cancellations, blocks deletion (409). Both PUT and DELETE return 404 for unknown positive IDs.
+
+## Browse and search events
+
+Send `Authorization: Bearer <access_token>` as a user or administrator. Both GET /api/events and GET /api/events/search return an array of events starting strictly after the current instant, including sold-out events. Results are ordered by UTC start time and then ID, both ascending. No matches return 200 with an empty array. Missing or invalid authentication returns 401.
+
+Use the following optional query parameters on GET /api/events/search. All supplied filters must match. Omitting them returns the same list as GET /api/events.
+
+| Query parameter | Matching rule |
+| --- | --- |
+| name, venue | Literal substring, ignoring ASCII letter case |
+| category | Exact match, ignoring ASCII letter case |
+| date_from, date_to | Inclusive lower and upper limits on the start time |
+| price_min, price_max | Inclusive nonnegative integer limits in the same minor units as price_minor |
+
+A YYYY-MM-DD date covers a UTC calendar day. The lower limit starts at midnight and the upper limit includes 23:59:59.999999. For precise instants use ISO 8601 timestamps with Z or an explicit offset. Encode a positive offset's plus sign as %2B in a URL. For example, 2030-01-02T10:00:00%2B05:30 equals 2030-01-02T04:30:00Z. Invalid dates, timestamps without offsets and reversed ranges return 422.
+
+```http
+GET /api/events/search?name=live&venue=hall&category=concert&date_from=2030-01-01&date_to=2030-01-31&price_min=0&price_max=5000
+```
