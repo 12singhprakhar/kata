@@ -510,3 +510,32 @@ it("confirms deletion, handles history conflicts and reloads after 204", async (
   expect(api.mock.calls[2][1].method).toBe("DELETE");
   expect(api.mock.calls[2][0]).toBe("/api/events/1");
 });
+it("removes admin navigation when inventory access has been revoked", async () => {
+  signedIn();
+  location.hash = "admin";
+  mock(true).mockResolvedValueOnce(
+    reply({ detail: "Administrator access required" }, 403),
+  );
+  render(<App />);
+  await screen.findByText("Administrator access required");
+  expect(screen.queryByRole("button", { name: "Admin" })).toBeNull();
+  expect(screen.queryByText("New event")).toBeNull();
+});
+it("retries transient inventory errors without losing admin access", async () => {
+  signedIn();
+  location.hash = "admin";
+  mock(true)
+    .mockResolvedValueOnce(reply({ detail: "Temporarily unavailable" }, 503))
+    .mockResolvedValueOnce(reply([concert]));
+  render(<App />);
+  fireEvent.click(await screen.findByText("Retry"));
+  await screen.findByText("Wave Night");
+});
+it("returns to login if the session expires while saving", async () => {
+  manage().mockResolvedValueOnce(reply({}, 401));
+  fireEvent.click(await screen.findByText("Add seats"));
+  changeField("Seats to add", "4");
+  fireEvent.click(screen.getByText("Confirm addition"));
+  await screen.findByLabelText("Email");
+  expect(sessionStorage.getItem("token")).toBeNull();
+});
