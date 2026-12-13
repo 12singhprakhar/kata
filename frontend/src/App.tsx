@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useCallback, type FormEvent } from "react";
+import History from "./History";
 import Dashboard from "./Dashboard";
 import { api, expiry } from "./api";
 const expired = "Your session expired. Please log in again.";
@@ -144,7 +145,7 @@ export default function App() {
     }
     const remaining = expiry(token) - Date.now();
 
-    location.hash = "events";
+    if (location.hash !== "#bookings") location.hash = "events";
     const timer = setTimeout(() => logout(expired), remaining);
     return () => clearTimeout(timer);
   }, [token, logout]);
@@ -159,14 +160,51 @@ export default function App() {
         }}
       />
     );
+  return <Member token={token} logout={logout} />;
+}
+function Member({
+  token,
+  logout,
+}: {
+  token: string;
+  logout: (message?: string) => void;
+}) {
+  const [history, setHistory] = useState(location.hash === "#bookings");
+  useEffect(() => {
+    const sync = () => setHistory(location.hash === "#bookings");
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  function navigate(next: boolean) {
+    location.hash = next ? "bookings" : "events";
+    setHistory(next);
+  }
   return (
     <>
       <header>
         <Brand />
+        <nav aria-label="Account">
+          <button
+            aria-current={!history ? "page" : undefined}
+            onClick={() => navigate(false)}
+          >
+            Events
+          </button>
+          <button
+            aria-current={history ? "page" : undefined}
+            onClick={() => navigate(true)}
+          >
+            My Bookings
+          </button>
+        </nav>
         <button onClick={() => logout()}>Log out</button>
       </header>
       <main>
-        <Dashboard token={token} logout={logout} />
+        {history ? (
+          <History token={token} logout={logout} />
+        ) : (
+          <Dashboard token={token} logout={logout} />
+        )}
       </main>
     </>
   );
