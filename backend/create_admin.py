@@ -3,11 +3,10 @@ import sys
 from getpass import getpass
 from pathlib import Path
 
-from pydantic import ValidationError
-from sqlalchemy.exc import IntegrityError
-
 from auth import Credentials, create_user
 from database import DEFAULT_DATABASE, migrate, sqlite_engine
+from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 
 
 def main(argv=None) -> int:

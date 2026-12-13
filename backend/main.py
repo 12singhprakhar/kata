@@ -4,15 +4,15 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.exception_handlers import request_validation_exception_handler
-from fastapi.responses import JSONResponse
-
 from auth import router
 from bookings import router as bookings
-from events import browse, management, router as admin_events
 from database import DEFAULT_DATABASE, migrate, sqlite_engine
+from events import browse, management
+from events import router as admin_events
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 
 def create_app(path: Path = DEFAULT_DATABASE) -> FastAPI:

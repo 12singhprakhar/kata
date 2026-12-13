@@ -1,10 +1,9 @@
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import inspect
-
 from auth import users
 from database import sqlite_engine
+from fastapi.testclient import TestClient
 from main import create_app
+from sqlalchemy import inspect
 
 
 def test_upgrade_existing_accounts(tmp_path):
@@ -25,8 +24,8 @@ def test_upgrade_existing_accounts(tmp_path):
 
 
 URL = "/api/events"
-DETAILS = dict(code="LIVE01", name="Live", venue="Hall", category="concert",
-               starts_at="2030-01-01T10:00:00+05:30", price_minor=1250)
+DETAILS = {"code": "LIVE01", "name": "Live", "venue": "Hall", "category": "concert",
+               "starts_at": "2030-01-01T10:00:00+05:30", "price_minor": 1250}
 EVENT = dict(DETAILS, available_seats=5)
 
 
@@ -142,12 +141,12 @@ def viewer(admin):
 
     admin.app.state.clock = lambda: datetime.fromisoformat("2030-01-01T04:30:00Z")
     for changes in [
-        dict(code="LATE", starts_at="2030-01-02T04:30:00Z", name="Jazz Night",
-             venue="Park", category="festival", price_minor=2500),
-        dict(code="NOW"),
-        dict(code="PAST", starts_at="2029-12-31T23:59:59Z"),
-        dict(code="FULL", starts_at="2030-01-01T04:30:00.000001Z", available_seats=0),
-        dict(code="FREE", starts_at="2030-01-02T04:30:00.100000Z", price_minor=0),
+        {"code": "LATE", "starts_at": "2030-01-02T04:30:00Z", "name": "Jazz Night",
+             "venue": "Park", "category": "festival", "price_minor": 2500},
+        {"code": "NOW"},
+        {"code": "PAST", "starts_at": "2029-12-31T23:59:59Z"},
+        {"code": "FULL", "starts_at": "2030-01-01T04:30:00.000001Z", "available_seats": 0},
+        {"code": "FREE", "starts_at": "2030-01-02T04:30:00.100000Z", "price_minor": 0},
     ]:
         assert admin.post(URL, json=EVENT | changes).status_code == 201
     admin.headers["Authorization"] = token(admin, 2)
@@ -267,8 +266,8 @@ def test_invalid_booking(buyer, body):
 def test_exact_sellout_and_price_snapshot(buyer):
     response = buyer.post(BOOK, json={"tickets": 5})
     assert response.status_code == 201
-    expected = dict(id=1, user_id=2, event_id=1, tickets=5, price_minor=1250,
-                    total_minor=6250, booked_at="2030-01-01T04:29:59Z", status="confirmed")
+    expected = {"id": 1, "user_id": 2, "event_id": 1, "tickets": 5, "price_minor": 1250,
+                    "total_minor": 6250, "booked_at": "2030-01-01T04:29:59Z", "status": "confirmed"}
     assert response.json() == expected
     assert buyer.put(URL + "/1", json=dict(DETAILS, price_minor=500),
                      headers={"Authorization": token(buyer, 1)}).status_code == 200
@@ -299,6 +298,7 @@ def test_started_event(buyer, second):
 def test_last_seat_race(buyer):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from sqlalchemy import event
 
     engine = buyer.app.state.engine
@@ -387,6 +387,7 @@ def test_reopen_sold_out_event(buyer):
 def test_concurrent_booking_and_addition(buyer):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from sqlalchemy import event
 
     gate = Barrier(2, timeout=5)
@@ -490,6 +491,7 @@ def test_cancel_just_before_start_and_keep_history(booked):
 def test_concurrent_cancellation(booked):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from sqlalchemy import event
 
     gate = Barrier(2, timeout=5)

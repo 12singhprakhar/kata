@@ -1,12 +1,18 @@
 from datetime import UTC, date, datetime, time
 from typing import Annotated
 
+from auth import current_user, require_admin
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-
-from auth import current_user, require_admin
 
 browse = APIRouter(prefix="/api/events", dependencies=[Depends(current_user)])
 router = APIRouter(prefix="/api/events", dependencies=[Depends(require_admin)])

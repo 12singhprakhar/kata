@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run --environment jsdom",
-    "coverage": "vitest run --environment jsdom --coverage --coverage.include=src/** --coverage.exclude=src/**/*.test.tsx"
+    "coverage": "vitest run --environment jsdom --coverage --coverage.include=src/**/*.ts --coverage.include=src/**/*.tsx --coverage.exclude=src/**/*.test.tsx"
   },
   "dependencies": {
     "react": "^19.3.1",

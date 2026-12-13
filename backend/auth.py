@@ -1,8 +1,9 @@
 from time import time
+from typing import Annotated
 
 import jwt
-from argon2.exceptions import VerifyMismatchError
 from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
@@ -81,7 +82,7 @@ def login(credentials: Login, request: Request):
 
 def current_user(
     request: Request,
-    bearer: HTTPAuthorizationCredentials | None = Depends(HTTPBearer(auto_error=False)),
+    bearer: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
 ) -> User:
     denied = HTTPException(401, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"})
     if not bearer:
@@ -105,12 +106,12 @@ def current_user(
     return User(id=row.id, email=row.email, is_admin=row.is_admin)
 
 
-def require_admin(user: User = Depends(current_user)) -> User:
+def require_admin(user: Annotated[User, Depends(current_user)]) -> User:
     if not user.is_admin:
         raise HTTPException(403, "Administrator access required")
     return user
 
 
 @router.get("/me")
-def profile(user: User = Depends(current_user)) -> User:
+def profile(user: Annotated[User, Depends(current_user)]) -> User:
     return user

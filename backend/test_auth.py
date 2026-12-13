@@ -1,6 +1,5 @@
 import pytest
 from fastapi.testclient import TestClient
-
 from main import create_app
 
 REGISTER = "/api/auth/register"
@@ -38,8 +37,9 @@ def test_reject_invalid_registration(client, extra):
 
 
 def test_login(client):
-    import jwt
     import time
+
+    import jwt
 
     client.post(REGISTER, json=ACCOUNT)
     result = client.post(LOGIN, json=dict(ACCOUNT, email="alice@example.com"))
@@ -61,15 +61,17 @@ def test_invalid_credentials(client):
 
 
 def add_test_routes(app):
-    from fastapi import Depends
+    from typing import Annotated
+
     from auth import current_user, require_admin
+    from fastapi import Depends
 
     @app.get("/private")
-    def private(user=Depends(current_user)):
+    def private(user: Annotated[object, Depends(current_user)]):
         return user
 
     @app.get("/admin")
-    def admin(user=Depends(require_admin)):
+    def admin(user: Annotated[object, Depends(require_admin)]):
         return user
 
 

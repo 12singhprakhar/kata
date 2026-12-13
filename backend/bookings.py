@@ -1,12 +1,12 @@
 from contextlib import contextmanager
+from typing import Annotated
 
+from auth import User, current_user
+from events import EventId, utc_sort_key
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-
-from auth import User, current_user
-from events import EventId, utc_sort_key
 
 router = APIRouter(prefix="/api")
 
@@ -17,7 +17,7 @@ class TicketRequest(BaseModel):
 
 
 @router.post("/events/{id}/book", status_code=201)
-def book(request: Request, id: EventId, order: TicketRequest, user: User = Depends(current_user)):
+def book(request: Request, id: EventId, order: TicketRequest, user: Annotated[User, Depends(current_user)]):
     try:
         return reserve(request.app.state, id, order.tickets, user.id)
     except SQLAlchemyError as error:
@@ -66,7 +66,7 @@ def reserve(state, event_id: int, tickets: int, user_id: int):
 
 
 @router.get("/bookings/me")
-def my_bookings(request: Request, user: User = Depends(current_user)):
+def my_bookings(request: Request, user: Annotated[User, Depends(current_user)]):
     with request.app.state.engine.connect() as db:
         rows = db.execute(text("""
             SELECT b.*, e.code, e.name, e.venue, e.category, e.starts_at,
@@ -92,7 +92,7 @@ def my_bookings(request: Request, user: User = Depends(current_user)):
 
 
 @router.post("/bookings/{id}/cancel")
-def cancel(request: Request, id: int = Path(ge=1, lt=2**63), user: User = Depends(current_user)):
+def cancel(request: Request, id: Annotated[int, Path(ge=1, lt=2**63)], user: Annotated[User, Depends(current_user)]):
     try:
         return cancel_booking(request.app.state, id, user.id)
     except SQLAlchemyError as error:
