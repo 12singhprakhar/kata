@@ -1,4 +1,6 @@
 ﻿import { useState, useEffect, useCallback, type FormEvent } from "react";
+import Admin from "./Admin";
+import { SessionExpired } from "./api";
 import History from "./History";
 import Dashboard from "./Dashboard";
 import { api, expiry } from "./api";
@@ -145,7 +147,8 @@ export default function App() {
     }
     const remaining = expiry(token) - Date.now();
 
-    if (location.hash !== "#bookings") location.hash = "events";
+    if (!["#bookings", "#admin"].includes(location.hash))
+      location.hash = "events";
     const timer = setTimeout(() => logout(expired), remaining);
     return () => clearTimeout(timer);
   }, [token, logout]);
@@ -169,15 +172,33 @@ function Member({
   token: string;
   logout: (message?: string) => void;
 }) {
-  const [history, setHistory] = useState(location.hash === "#bookings");
+  const [page, setPage] = useState(location.hash.slice(1) || "events");
+  const [role, setRole] = useState<"admin" | "member" | "loading" | "error">(
+    "loading",
+  );
   useEffect(() => {
-    const sync = () => setHistory(location.hash === "#bookings");
+    const control = new AbortController();
+    api<{ is_admin: boolean }>("auth/me", { token, signal: control.signal })
+      .then((profile) => {
+        if (!control.signal.aborted)
+          setRole(profile.is_admin === true ? "admin" : "member");
+      })
+      .catch((err) => {
+        if (control.signal.aborted) return;
+        if (err instanceof SessionExpired) logout(expired);
+        else setRole("error");
+      });
+    return () => control.abort();
+  }, [token, logout]);
+  const history = page === "bookings";
+  useEffect(() => {
+    const sync = () => setPage(location.hash.slice(1));
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  function navigate(next: boolean) {
-    location.hash = next ? "bookings" : "events";
-    setHistory(next);
+  function navigate(next: string) {
+    location.hash = next;
+    setPage(next);
   }
   return (
     <>
@@ -185,22 +206,44 @@ function Member({
         <Brand />
         <nav aria-label="Account">
           <button
-            aria-current={!history ? "page" : undefined}
-            onClick={() => navigate(false)}
+            aria-current={!history && page !== "admin" ? "page" : undefined}
+            onClick={() => navigate("events")}
           >
             Events
           </button>
           <button
             aria-current={history ? "page" : undefined}
-            onClick={() => navigate(true)}
+            onClick={() => navigate("bookings")}
           >
             My Bookings
           </button>
+          {role === "admin" && (
+            <button
+              aria-current={page === "admin" ? "page" : undefined}
+              onClick={() => navigate("admin")}
+            >
+              Admin
+            </button>
+          )}
         </nav>
         <button onClick={() => logout()}>Log out</button>
       </header>
       <main>
-        {history ? (
+        {role === "error" && (
+          <p role="alert">
+            Could not check permissions.{" "}
+            <button onClick={() => location.reload()}>Retry</button>
+          </p>
+        )}
+        {page === "admin" ? (
+          role === "admin" ? (
+            <Admin token={token} logout={logout} />
+          ) : role === "loading" ? (
+            <p role="status">Checking access?</p>
+          ) : role === "member" ? (
+            <p role="alert">Administrator access required</p>
+          ) : null
+        ) : history ? (
           <History token={token} logout={logout} />
         ) : (
           <Dashboard token={token} logout={logout} />
