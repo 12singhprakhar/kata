@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
@@ -22,11 +24,16 @@ def book(request: Request, id: EventId, order: TicketRequest, user: User = Depen
         raise HTTPException(500, "Booking could not be saved") from error
 
 
-def reserve(state, event_id: int, tickets: int, user_id: int):
+@contextmanager
+def inventory_transaction(state):
     with state.engine.begin() as db:
         # Acquire the writer lock before sampling time so queued requests cannot book late.
         db.exec_driver_sql("BEGIN IMMEDIATE")
-        now = utc_sort_key(state.clock())
+        yield db, utc_sort_key(state.clock())
+
+
+def reserve(state, event_id: int, tickets: int, user_id: int):
+    with inventory_transaction(state) as (db, now):
         price = db.execute(text("""
             UPDATE events SET available_seats = available_seats - :tickets
             WHERE id = :id AND available_seats >= :tickets
@@ -93,9 +100,7 @@ def cancel(request: Request, id: int = Path(ge=1, lt=2**63), user: User = Depend
 
 
 def cancel_booking(state, booking_id: int, owner_id: int):
-    with state.engine.begin() as db:
-        db.exec_driver_sql("BEGIN IMMEDIATE")
-        now = utc_sort_key(state.clock())
+    with inventory_transaction(state) as (db, now):
         booking = db.execute(text("""
             UPDATE bookings SET status = 'cancelled'
             WHERE id = :id AND user_id = :owner AND status = 'confirmed'
