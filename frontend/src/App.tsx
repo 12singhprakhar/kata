@@ -1,7 +1,171 @@
-export default function App() {
+﻿import { useState, useEffect, useCallback, type FormEvent } from "react";
+import { api, expiry } from "./api";
+const expired = "Your session expired. Please log in again.";
+function Brand() {
   return (
-    <main className="min-h-screen bg-slate-950 p-10 text-white">
-      <h1 className="text-3xl font-bold">Event Ticket Booking</h1>
+    <div className="brand">
+      <span aria-hidden="true">✳</span> Encore
+    </div>
+  );
+}
+function Auth({
+  notice,
+  onLogin,
+}: {
+  notice: string;
+  onLogin: (token: string) => void;
+}) {
+  const [register, setRegister] = useState(location.hash === "#register");
+  const [error, setError] = useState(notice);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    function navigate() {
+      setRegister(location.hash === "#register");
+    }
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const body = Object.fromEntries(new FormData(e.currentTarget));
+    setBusy(true);
+    setError("");
+    try {
+      if (register) await api("auth/register", { body });
+      const { access_token } = await api<{ access_token: string }>(
+        "auth/login",
+        { body },
+      );
+      if (!(expiry(access_token) > Date.now())) throw new Error(expired);
+      onLogin(access_token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to sign in.");
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="auth">
+      <aside className="poster" aria-hidden="true">
+        <Brand />
+        <div className="sun" />
+        <div className="arches" />
+        <div className="pitch">
+          Find your
+          <br />
+          next <em>live</em>
+          <br />
+          moment.
+        </div>
+        <span className="spark">✦</span>
+        <div className="stub">
+          ENCORE &nbsp; / &nbsp; ADMIT ONE <i />
+        </div>
+      </aside>
+      <section className="grid place-items-center p-6">
+        <div className="w-full max-w-sm">
+          <div className="mobile">
+            <Brand />
+          </div>
+          <h1>{register ? "Join Encore" : "Welcome back"}</h1>
+          <p className="muted">
+            {register
+              ? "Create an account to discover live events."
+              : "Log in to explore upcoming events."}
+          </p>
+          <form className="grid gap-5 my-7" onSubmit={submit}>
+            <label>
+              Email
+              <input
+                required
+                type="email"
+                name="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+              />
+            </label>
+            <label>
+              Password
+              <input
+                required
+                type="password"
+                name="password"
+                minLength={register ? 12 : 1}
+                maxLength={256}
+                autoComplete={register ? "new-password" : "current-password"}
+                placeholder={
+                  register ? "At least 12 characters" : "Enter your password"
+                }
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>
+              {busy ? "Please wait…" : register ? "Create account" : "Log in"}
+            </button>
+          </form>
+          <p className="muted">
+            {register ? "Already a member? " : "New to Encore? "}
+            <button
+              disabled={busy}
+              onClick={() => {
+                setError("");
+                location.hash = register ? "login" : "register";
+                setRegister(!register);
+              }}
+            >
+              {register ? "Log in" : "Create account"}
+            </button>
+          </p>
+        </div>
+      </section>
     </main>
-  )
+  );
+}
+export default function App() {
+  const [token, setToken] = useState(
+    () => sessionStorage.getItem("token") || "",
+  );
+  const [notice, setNotice] = useState("");
+  const logout = useCallback((message = "") => {
+    sessionStorage.removeItem("token");
+    setToken("");
+    setNotice(message);
+    location.hash = "login";
+  }, []);
+  useEffect(() => {
+    if (!token) {
+      if (location.hash !== "#register") location.hash = "login";
+      return;
+    }
+    const remaining = expiry(token) - Date.now();
+    if (remaining <= 0) {
+      logout(expired);
+      return;
+    }
+    location.hash = "events";
+    const timer = setTimeout(() => logout(expired), remaining);
+    return () => clearTimeout(timer);
+  }, [token, logout]);
+  if (!token || expiry(token) <= Date.now())
+    return (
+      <Auth
+        key={notice}
+        notice={notice}
+        onLogin={(value) => {
+          sessionStorage.setItem("token", value);
+          setToken(value);
+        }}
+      />
+    );
+  return (
+    <>
+      <header>
+        <Brand />
+        <button onClick={() => logout()}>Log out</button>
+      </header>
+      <main>
+        <h1>Upcoming events</h1>
+      </main>
+    </>
+  );
 }
