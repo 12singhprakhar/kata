@@ -1,4 +1,4 @@
-from datetime import UTC
+from datetime import UTC, date, datetime, time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -95,11 +95,32 @@ class SearchFilters(BaseModel):
     price_min: int | None = Field(default=None, ge=0, lt=2**63)
     price_max: int | None = Field(default=None, ge=0, lt=2**63)
 
+    date_from: str | None = None
+    date_to: str | None = None
+
+    @field_validator("date_from", "date_to")
+    @classmethod
+    def utc_boundary(cls, value, info):
+        if value is None:
+            return None
+        if len(value) == 10:
+            limit = time.max if info.field_name == "date_to" else time.min
+            return datetime.combine(date.fromisoformat(value), limit).isoformat()
+        instant = datetime.fromisoformat(value)
+        if instant.tzinfo is None:
+            raise ValueError("Specify a UTC offset or Z for timestamps")
+        try:
+            return instant.astimezone(UTC).replace(tzinfo=None).isoformat()
+        except OverflowError:
+            raise ValueError("Date outside UTC range") from None
+
     @model_validator(mode="after")
     def validate_ranges(self):
         if (self.price_min is not None and self.price_max is not None
                 and self.price_min > self.price_max):
             raise ValueError("price_min cannot exceed price_max")
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("date_from cannot exceed date_to")
         return self
 
 
@@ -124,5 +145,7 @@ def upcoming(request: Request, filters: SearchFilters):
               AND (:category IS NULL OR category = :category COLLATE NOCASE)
               AND (:price_min IS NULL OR price_minor >= :price_min)
               AND (:price_max IS NULL OR price_minor <= :price_max)
+              AND (:date_from IS NULL OR rtrim(starts_at, 'Z') >= :date_from)
+              AND (:date_to IS NULL OR rtrim(starts_at, 'Z') <= :date_to)
             ORDER BY rtrim(starts_at, 'Z'), id
         """), {"now": now, **filters.model_dump()}).mappings().all()
