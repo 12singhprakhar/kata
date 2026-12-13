@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import { api, SessionExpired } from "./api";
 import { type Listing, money } from "./listing";
+import Editor, { type Action } from "./Editor";
 export default function Admin({
   token,
   logout,
@@ -8,6 +9,12 @@ export default function Admin({
   token: string;
   logout: (message: string) => void;
 }) {
+  const [action, setAction] = useState<Action | null>(null);
+  const [notice, setNotice] = useState("");
+  function open(next: Action) {
+    setNotice("");
+    setAction(next);
+  }
   const [events, setEvents] = useState<Listing[] | null>(null);
   const [error, setError] = useState("");
   const [version, reload] = useState(0);
@@ -25,12 +32,36 @@ export default function Admin({
       });
     return () => control.abort();
   }, [token, logout, version]);
+  if (action)
+    return (
+      <Editor
+        action={action}
+        token={token}
+        logout={logout}
+        close={(message) => {
+          setAction(null);
+          if (message) {
+            setNotice(message);
+            setEvents(null);
+            setError("");
+            reload((n) => n + 1);
+          }
+        }}
+      />
+    );
   return (
     <section className="dashboard">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1>Manage events</h1>
-        <button className="primary">New event</button>
+        <button
+          className="primary"
+          disabled={!events}
+          onClick={() => open({ kind: "create" })}
+        >
+          New event
+        </button>
       </div>
+      {notice && <p role="status">{notice}</p>}
       {error ? (
         <p role="alert">
           {error}{" "}
@@ -64,6 +95,20 @@ export default function Admin({
                 <div className="price">
                   <strong>{money.format(event.price_minor / 100)}</strong>
                   <span>{event.available_seats} available</span>
+                </div>
+                <div className="manage-actions">
+                  <button onClick={() => open({ kind: "edit", event })}>
+                    Edit
+                  </button>
+                  <button onClick={() => open({ kind: "seats", event })}>
+                    Add seats
+                  </button>
+                  <button
+                    className="cancel"
+                    onClick={() => open({ kind: "delete", event })}
+                  >
+                    Delete
+                  </button>
                 </div>
               </article>
             </li>

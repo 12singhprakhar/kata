@@ -8,12 +8,17 @@
 export class SessionExpired extends Error {}
 export async function api<T>(
   path: string,
-  options: { token?: string; body?: unknown; signal?: AbortSignal } = {},
+  options: {
+    method?: "PUT" | "DELETE";
+    token?: string;
+    body?: unknown;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
   const { token, body, signal } = options;
   const response = await fetch("/api/" + path, {
     signal,
-    method: body ? "POST" : "GET",
+    method: options.method ?? (body ? "POST" : "GET"),
     headers: {
       ...(token ? { Authorization: "Bearer " + token } : {}),
       ...(body ? { "Content-Type": "application/json" } : {}),
@@ -21,13 +26,20 @@ export async function api<T>(
     body: JSON.stringify(body),
   });
   if (token && response.status === 401) throw new SessionExpired();
+  if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null)
     throw new RequestError(
       response.status,
       typeof data?.detail === "string"
         ? data.detail
-        : "Request failed. Please try again.",
+        : Array.isArray(data?.detail)
+          ? data.detail
+              .map((issue: { loc?: string[]; msg: string }) =>
+                [issue.loc?.at(-1), issue.msg].filter(Boolean).join(": "),
+              )
+              .join(". ")
+          : "Request failed. Please try again.",
     );
   return data;
 }
