@@ -101,3 +101,24 @@ Both routes require a bearer token (401 if missing or invalid).
 GET /api/bookings/me returns the caller's confirmed and cancelled bookings, newest first. Each entry contains the original ticket quantity, price_minor, total_minor, booked_at UTC timestamp and status. The nested event contains current details, including its current price and availability. An account with no bookings receives an empty array.
 
 POST /api/bookings/{id}/cancel takes the booking ID and no request body. Only the owner may cancel, strictly before the event starts. A successful request returns the cancelled booking (200) and restores the original ticket quantity once. The booking remains visible in history. Another account, including an administrator, receives 403. Unknown bookings return 404. Already cancelled bookings and started events return 409. If seat restoration fails, both changes roll back and the API returns 500.
+
+## Encore dashboard
+
+Start the backend and frontend as described above. Open the Vite URL, choose **Create account**, and enter your email and a password of 12–256 characters. Registration signs you in automatically. A token in session storage keeps this tab signed in across reloads. Logging out clears it. Expired tokens and authenticated API responses with status 401 return you to login.
+
+Search by name, venue, category, UTC date range and INR price range. Times on tickets use your local timezone. Search amounts are converted to minor units. Availability refreshes every 30 seconds after successful requests. Use Retry after an error. A new database has no events until an administrator creates some through the API.
+
+Run these checks from frontend/ after installing both sets of dependencies. The browser check requires Chrome and the backend virtual environment. It runs temporary local servers, uses a separate SQLite file and captures screenshots in the system temporary directory.
+
+```powershell
+npm.cmd test
+npm.cmd run lint
+npm.cmd run build
+node verify.mjs
+```
+
+### Browser previews
+
+[Desktop login](screenshots/login-1440.png) · [Phone login](screenshots/login-390.png) · [Desktop dashboard](screenshots/events-1440.png) · [Phone dashboard](screenshots/events-390.png)
+
+![Encore event search with synthetic events](screenshots/events-1440.png)
