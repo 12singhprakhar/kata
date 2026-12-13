@@ -63,7 +63,9 @@ Use ISO 8601 with an offset or Z. Times are stored and returned in UTC. Prices a
 
 ### Seat-edit policy
 
-PUT /api/events/{id} replaces all event details (200). Send every field above except available_seats. Including inventory or an ID in the body returns 422. The update never writes the seat count, so older forms cannot undo bookings. After creation, inventory changes are reserved for booking, cancellation and seat addition. Cancellation and seat addition are planned for later steps.
+PUT /api/events/{id} replaces all event details (200). Send every field above except available_seats. Including inventory or an ID in the body returns 422. The update never writes the seat count, so older forms cannot undo bookings. After creation, inventory changes are reserved for booking, cancellation and seat addition. Cancellation is planned for a later step.
+
+Administrators can send POST /api/events/{id}/add-seats with JSON `{"seats":50}`. The server adds 50 to the current count in one atomic update and returns the updated event (200). An upcoming sold-out event becomes bookable again. Each successful request adds seats again, so avoid automatically retrying it. Only a positive JSON integer is accepted. Invalid input or a resulting count above 9223372036854775807 returns 422 and leaves inventory unchanged. An unknown event returns 404.
 
 DELETE /api/events/{id} removes unused events (204). Any booking history, including cancellations, blocks deletion (409). Both PUT and DELETE return 404 for unknown positive IDs.
 
