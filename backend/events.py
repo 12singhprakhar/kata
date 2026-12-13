@@ -50,6 +50,8 @@ def write_event(request, statement, values):
     except IntegrityError as error:
         if "events.code" in str(error.orig):
             raise HTTPException(409, "Event code already exists") from None
+        if "FOREIGN KEY constraint failed" in str(error.orig):
+            raise HTTPException(409, "Cannot delete an event with booking history") from None
         raise
 
 
@@ -70,3 +72,8 @@ def update_event(request: Request, id: EventId, event: EventDetails):
             category=:category, starts_at=:starts_at, price_minor=:price_minor
         WHERE id=:id RETURNING *
     """, event.model_dump(mode="json") | {"id": id})
+
+
+@router.delete("/{id}", status_code=204)
+def delete_event(request: Request, id: EventId):
+    write_event(request, "DELETE FROM events WHERE id=:id RETURNING id", {"id": id})
