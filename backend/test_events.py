@@ -323,3 +323,24 @@ def test_last_seat_race(buyer):
     assert len(connections) == 2
     winner = next(r for r in responses if r.status_code == 201)
     assert inventory(buyer) == (0, [winner.json()])
+
+
+def test_insert_failure_restores_inventory(buyer):
+    with buyer.app.state.engine.begin() as db:
+        db.exec_driver_sql("""
+            CREATE TRIGGER reject_booking BEFORE INSERT ON bookings
+            BEGIN SELECT RAISE(ABORT, 'forced insert failure'); END
+        """)
+    with TestClient(buyer.app, raise_server_exceptions=False) as session:
+        result = session.post(BOOK, json={"tickets": 2}, headers={"Authorization": token(buyer, 2)})
+    assert inventory(buyer) == (5, [])
+    assert result.status_code == 500
+    assert result.json()["detail"] == "Booking could not be saved"
+
+
+def test_total_outside_sqlite_integer_range(buyer):
+    with buyer.app.state.engine.begin() as db:
+        db.exec_driver_sql("UPDATE events SET price_minor=9223372036854775807")
+    result = buyer.post(BOOK, json={"tickets": 2})
+    assert result.status_code == 422
+    assert inventory(buyer) == (5, [])
