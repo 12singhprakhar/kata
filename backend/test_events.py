@@ -435,3 +435,75 @@ def test_private_booking_history(buyer):
     assert changed["price_minor"] == 4500
     assert buyer.get(MINE).json() == [dict(original, event=changed)]
     assert buyer.get(MINE, headers=admin_headers).json() == [dict(other, event=changed)]
+
+
+@pytest.fixture
+def booked(buyer):
+    response = buyer.post(BOOK, json={"tickets": 2})
+    assert response.status_code == 201
+    with buyer.app.state.engine.begin() as db:
+        db.execute(users.insert().values(email="third@example.com", password_hash="fixture"))
+    return buyer
+
+
+def snapshot(client):
+    return rows(client), inventory(client)[1]
+
+
+def test_denied_cancellations(booked):
+    before = snapshot(booked)
+    for auth, status in [("", 401), (token(booked, 1), 403), (token(booked, 3), 403)]:
+        assert booked.post(CANCEL, headers={"Authorization": auth}).status_code == status
+        assert snapshot(booked) == before
+    missing = booked.post("/api/bookings/999/cancel")
+    assert missing.status_code == 404
+    assert "booking" in missing.json()["detail"].lower()
+    assert snapshot(booked) == before
+
+
+@pytest.mark.parametrize("offset", [0, 1])
+def test_cancel_at_or_after_start(booked, offset):
+    from datetime import UTC, datetime
+
+    booked.app.state.clock = lambda: datetime(2030, 1, 1, 4, 30, 0, offset, tzinfo=UTC)
+    before = snapshot(booked)
+    assert booked.post(CANCEL).status_code == 409
+    assert snapshot(booked) == before
+
+
+def test_cancel_just_before_start_and_keep_history(booked):
+    from datetime import UTC, datetime
+
+    booked.app.state.clock = lambda: datetime(2030, 1, 1, 4, 29, 59, 999999, tzinfo=UTC)
+    original = inventory(booked)[1][0]
+    result = booked.post(CANCEL)
+    assert result.status_code == 200
+    cancelled = dict(original, status="cancelled")
+    assert result.json() == cancelled
+    assert inventory(booked) == (5, [cancelled])
+    assert booked.get(MINE).json() == [dict(cancelled, event=rows(booked)[0])]
+    before = snapshot(booked)
+    assert booked.post(CANCEL).status_code == 409
+    assert snapshot(booked) == before
+
+
+def test_concurrent_cancellation(booked):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy import event
+
+    gate = Barrier(2, timeout=5)
+    connections = set()
+    original = inventory(booked)[1][0]
+
+    @event.listens_for(booked.app.state.engine, "before_cursor_execute")
+    def race(db, cursor, statement, params, context, many):
+        if statement == "BEGIN IMMEDIATE":
+            connections.add(id(db.connection.driver_connection))
+            gate.wait()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(booked.post, [CANCEL, CANCEL]))
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    assert len(connections) == 2
+    assert inventory(booked) == (5, [dict(original, status="cancelled")])
