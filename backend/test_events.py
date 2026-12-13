@@ -128,3 +128,9 @@ def test_delete_preserves_history(admin, status):
     assert rows(admin) == before
     with admin.app.state.engine.connect() as db:
         assert db.exec_driver_sql("SELECT status FROM bookings").scalar_one() == status
+
+
+def test_require_explicit_timezone(admin):
+    response = admin.post(URL, json=dict(EVENT, starts_at=1893456000))
+    assert response.status_code == 422
+    assert not rows(admin)
