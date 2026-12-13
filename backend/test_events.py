@@ -200,3 +200,27 @@ def test_price_search(viewer, query, expected):
 ])
 def test_invalid_price_search(viewer, query):
     assert viewer.get(SEARCH, params=query).status_code == 422
+
+
+@pytest.mark.parametrize("query,expected", [
+    ({"date_from": "2030-01-02"}, ["LATE", "FREE"]),
+    ({"date_to": "2030-01-01"}, ["FULL"]),
+    ({"date_to": "2030-01-02T04:30:00Z"}, ["FULL", "LATE"]),
+    ({"date_from": "2030-01-02T10:00:00+05:30",
+      "date_to": "2030-01-02T04:30:00Z"}, ["LATE"]),
+    ({"date_from": "2030-01-02", "date_to": "2030-01-02",
+      "price_min": 0, "price_max": 1250, "name": "live",
+      "venue": "Hall", "category": "concert"}, ["FREE"]),
+])
+def test_date_and_combined_search(viewer, query, expected):
+    result = viewer.get(SEARCH, params=query)
+    assert result.status_code == 200
+    assert [item["code"] for item in result.json()] == expected
+
+
+@pytest.mark.parametrize("query", [
+    {"date_from": "2030-01-02", "date_to": "2030-01-01"},
+    {"date_to": "2030-02-30"}, {"date_from": "2030-01-02T12:00:00"},
+])
+def test_invalid_date_search(viewer, query):
+    assert viewer.get(SEARCH, params=query).status_code == 422
