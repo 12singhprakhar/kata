@@ -130,3 +130,11 @@ Select a whole ticket quantity on an event and review the displayed total before
 Open **My Bookings** to review confirmed and cancelled tickets. Select **Cancel** and accept the browser confirmation to return the entire booking before the start. The history refreshes immediately. Return to Events to see refreshed availability.
 
 [Desktop history](screenshots/history-1440.png) · [Phone history](screenshots/history-390.png)
+
+### Manage events
+
+Sign in with the account created by the local administrator command. Choose **Admin** or open `#admin`. The SPA checks GET /api/auth/me for the current account role. GET /api/admin/events lists all events, including past events. The API checks the database role on every administrative request.
+
+Use **New event** to set the initial seats, UTC start time and price in INR. The list displays times in your local timezone. **Edit** changes details while preserving inventory. **Add seats** increases the available count by a positive integer. **Delete** opens a confirmation form. Events with booking history cannot be removed. A failed request leaves the form open with the entered values and an inline error. A successful change reloads the list.
+
+[Desktop admin](screenshots/admin-1440.png) · [Phone admin](screenshots/admin-390.png) · [Desktop editor](screenshots/edit-1440.png) · [Phone editor](screenshots/edit-390.png)
