@@ -90,7 +90,7 @@ function Ticket({
           <div>
             Total{" "}
             <strong>
-              {valid ? money.format((count * e.price_minor) / 100) : "?"}
+              {valid ? money.format((count * e.price_minor) / 100) : "--"}
             </strong>
           </div>
           <button
@@ -113,12 +113,13 @@ export default function Dashboard({
   token: string;
   logout: (message: string) => void;
 }) {
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(
     null,
   );
   async function buy(event: Listing, tickets: number) {
-    if (busy) return;
+    if (busy || refreshing) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -131,9 +132,10 @@ export default function Dashboard({
         text:
           "Booking confirmed for " +
           event.name +
-          " ? " +
+          " - " +
           money.format(receipt.total_minor / 100),
       });
+      setRefreshing(true);
       retry((n) => n + 1);
     } catch (error) {
       if (error instanceof SessionExpired)
@@ -142,8 +144,10 @@ export default function Dashboard({
         error: true,
         text: error instanceof Error ? error.message : "Booking failed",
       });
-      if (error instanceof RequestError && [404, 409].includes(error.status))
+      if (error instanceof RequestError && [404, 409].includes(error.status)) {
+        setRefreshing(true);
         retry((n) => n + 1);
+      }
     } finally {
       setBusy(false);
     }
@@ -163,6 +167,7 @@ export default function Dashboard({
           { token, signal },
         );
         if (signal.aborted) return;
+        setRefreshing(false);
         setItems(results);
         setError("");
         timer = window.setTimeout(load, 30000);
@@ -217,7 +222,12 @@ export default function Dashboard({
       ) : (
         <ul className="grid gap-4">
           {items.map((event) => (
-            <Ticket busy={busy} buy={buy} event={event} key={event.id} />
+            <Ticket
+              busy={busy || refreshing}
+              buy={buy}
+              event={event}
+              key={event.id}
+            />
           ))}
         </ul>
       )}
